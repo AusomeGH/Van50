@@ -1,0 +1,55 @@
+# Python cache
+__pycache__/
+*.pyc
+.cache/
+scripts/.cache/
+
+# Local IDE / environment files
+.agents/
+.vscode/
+.idea/
+
+# OS metadata
+.DS_Store
+Thumbs.db
+
+# Chrome and Edge scratch profiles
+scratch_chrome_*
+scratch_edge*
+scratch_edge/
+
+# Secrets and backups
+.env
+*.bak*
+*.bak
+data/backups/
+data/.curator_secret.json
+data/curator_screenshots/
+
+# /scratch/
+data/automation_logs/
+all_whitelisted_domains.json
+node_modules/
+dist/
+
+# Private local-only pipeline, scripts, curator tools, docs, and internal data
+# (Backed up locally in C:\Users\Micro\Dropbox\Van50-Private — never pushed to GitHub)
+ripper/
+scripts/
+docs/
+vendor/
+AGENTS.md
+.env.example
+curator-agy.html
+curator-table.html
+curator-manifest.json
+simulator.html
+css/curator.css
+js/curator.js
+icons/curator-icon*
+van50_58_dimension_*.pdf
+
+# Ignore all internal data except the public festivals spotlight
+data/*
+!data/festivals.json
+
