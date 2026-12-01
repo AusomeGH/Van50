@@ -1196,14 +1196,32 @@ async function panMapToRegion(region) {
   if (regionList.length === 1) {
     const norm = regionList[0];
     const cityCenters = {
-      surrey: { lat: 49.135, lng: -122.820, zoom: 11 },
       vancouver: { lat: 49.265, lng: -123.120, zoom: 12 },
+      'metro-van': { lat: 49.215, lng: -122.920, zoom: 10 },
+      'fraser-valley': { lat: 49.095, lng: -122.150, zoom: 10 },
+      'sea-to-sky': { lat: 49.900, lng: -123.060, zoom: 9 },
+      surrey: { lat: 49.135, lng: -122.820, zoom: 11 },
+      'white-rock': { lat: 49.025, lng: -122.803, zoom: 13 },
       burnaby: { lat: 49.2488, lng: -122.9805, zoom: 12 },
       richmond: { lat: 49.1666, lng: -123.1336, zoom: 12 },
       'new-west': { lat: 49.2057, lng: -122.9110, zoom: 13 },
       'new west': { lat: 49.2057, lng: -122.9110, zoom: 13 },
       'new westminster': { lat: 49.2057, lng: -122.9110, zoom: 13 },
-      langley: { lat: 49.1180, lng: -122.6350, zoom: 11 }
+      langley: { lat: 49.1180, lng: -122.6350, zoom: 11 },
+      'north-vancouver': { lat: 49.320, lng: -123.072, zoom: 12 },
+      'west-vancouver': { lat: 49.335, lng: -123.165, zoom: 12 },
+      coquitlam: { lat: 49.283, lng: -122.793, zoom: 12 },
+      'port-coquitlam': { lat: 49.262, lng: -122.781, zoom: 13 },
+      'port-moody': { lat: 49.284, lng: -122.849, zoom: 13 },
+      delta: { lat: 49.085, lng: -123.058, zoom: 11 },
+      'maple-ridge': { lat: 49.219, lng: -122.598, zoom: 12 },
+      'pitt-meadows': { lat: 49.225, lng: -122.690, zoom: 13 },
+      abbotsford: { lat: 49.051, lng: -122.304, zoom: 12 },
+      chilliwack: { lat: 49.158, lng: -121.951, zoom: 12 },
+      mission: { lat: 49.134, lng: -122.311, zoom: 12 },
+      squamish: { lat: 49.701, lng: -123.155, zoom: 12 },
+      whistler: { lat: 50.116, lng: -122.957, zoom: 12 },
+      pemberton: { lat: 50.319, lng: -122.805, zoom: 12 }
     };
     if (cityCenters[norm]) {
       const c = cityCenters[norm];

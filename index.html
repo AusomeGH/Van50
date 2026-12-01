@@ -40,7 +40,7 @@
   <meta name="van50-submissions-url"
     content="https://script.google.com/macros/s/AKfycbwbUvlCMYbBH9ukYSc_OaP9qF1nMtvhcEgsajmbTDmrun89CxQDoHMledPyTRWuqUK7vA/exec">
   <link rel="stylesheet" href="css/style.css?v=9.1.0">
-  <link rel="stylesheet" href="css/components.css?v=9.2.1">
+  <link rel="stylesheet" href="css/components.css?v=9.3.0">
   
   <script data-goatcounter="https://van50.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
@@ -142,19 +142,16 @@
             aria-pressed="true">All</button>
           <button type="button" class="region-pill" data-region="vancouver" id="region-pill-vancouver"
             aria-pressed="false">Vancouver</button>
-          <button type="button" class="region-pill" data-region="surrey" id="region-pill-surrey"
-            aria-pressed="false">Surrey</button>
-          <button type="button" class="region-pill" data-region="burnaby" id="region-pill-burnaby"
-            aria-pressed="false">Burnaby</button>
-          <button type="button" class="region-pill" data-region="richmond" id="region-pill-richmond"
-            aria-pressed="false">Richmond</button>
-          <button type="button" class="region-pill" data-region="new-west" id="region-pill-new-west"
-            aria-pressed="false">New West</button>
-          <button type="button" class="region-pill" data-region="langley" id="region-pill-langley"
-            aria-pressed="false">Langley</button>
+          <button type="button" class="region-pill" data-region="metro-van" id="region-pill-metro-van"
+            aria-pressed="false">Metro Van</button>
+          <button type="button" class="region-pill" data-region="fraser-valley" id="region-pill-fraser-valley"
+            aria-pressed="false">Fraser Valley</button>
+          <button type="button" class="region-pill" data-region="sea-to-sky" id="region-pill-sea-to-sky"
+            aria-pressed="false">Sea-to-Sky</button>
         </div>
         <button type="button" class="pill-scroll-btn pill-scroll-next" aria-label="Scroll cities right" hidden>›</button>
       </div>
+      <div class="subcity-pills-bar" id="mobile-subcity-pills" role="group" aria-label="City Sub-Filter" hidden></div>
     </div>
     <div class="mobile-search-filter-bar" id="mobile-search-filter-bar">
       <div class="search-filter-main-row">
@@ -245,15 +242,14 @@
               <button type="button" class="radius-pill" data-radius-km="any" aria-pressed="false">Any Distance</button>
               <button type="button" class="radius-pill radius-pill-clear" id="location-origin-clear-btn" aria-label="Clear location filter">Clear ×</button>
             </div>
-            <div class="rail-city-pills" id="rail-city-pills" role="group" aria-label="City Filter">
+            <div class="rail-city-pills" id="rail-city-pills" role="group" aria-label="Region Filter">
               <button type="button" class="region-pill active" data-region="all" aria-pressed="true">All</button>
               <button type="button" class="region-pill" data-region="vancouver" aria-pressed="false">Vancouver</button>
-              <button type="button" class="region-pill" data-region="surrey" aria-pressed="false">Surrey</button>
-              <button type="button" class="region-pill" data-region="burnaby" aria-pressed="false">Burnaby</button>
-              <button type="button" class="region-pill" data-region="richmond" aria-pressed="false">Richmond</button>
-              <button type="button" class="region-pill" data-region="new-west" aria-pressed="false">New West</button>
-              <button type="button" class="region-pill" data-region="langley" aria-pressed="false">Langley</button>
+              <button type="button" class="region-pill" data-region="metro-van" aria-pressed="false">Metro Van</button>
+              <button type="button" class="region-pill" data-region="fraser-valley" aria-pressed="false">Fraser Valley</button>
+              <button type="button" class="region-pill" data-region="sea-to-sky" aria-pressed="false">Sea-to-Sky</button>
             </div>
+            <div class="subcity-pills-bar rail-subcity-pills" id="rail-subcity-pills" role="group" aria-label="City Sub-Filter" hidden></div>
           </div>
           
           <div class="drawer-filter-section date-picker-drawer-section" id="date-picker-drawer-section">
@@ -690,8 +686,8 @@
   
   <script src="js/data.js?v=8.5.0"></script>
   <script src="js/accessibility.js?v=8.5.0"></script>
-  <script src="js/map.js?v=9.2.1"></script>
-  <script src="js/app.js?v=9.2.1"></script>
+  <script src="js/map.js?v=9.3.0"></script>
+  <script src="js/app.js?v=9.3.0"></script>
   <script src="js/pwa-install.js?v=8.5.0"></script>
 </body>
 </html>
