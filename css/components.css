@@ -13145,3 +13145,121 @@ section[aria-label="Events List"] .mobile-card-price-pill.is-senior-price,
   color: #6EE7B7;
   border-color: rgba(16, 185, 129, 0.35);
 }
+
+/* ==============================================================================
+   2-TIER REGION -> SUB-CITY PILLS, MOBILE 36PX TOUCH TARGETS & 1024PX OVERFLOW FIX
+   ============================================================================== */
+html,
+body {
+  overflow-x: clip;
+}
+
+@media (max-width: 1023px) {
+  #region-filter-bar .region-pill {
+    min-height: 36px !important;
+    padding: 0 13px !important;
+    font-size: 0.82rem !important;
+    display: inline-flex !important;
+    align-items: center !important;
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .command-center-shell {
+    overflow-x: clip !important;
+    grid-template-columns: minmax(0, 1fr) minmax(360px, 42%) !important;
+  }
+
+  .command-center-shell > * {
+    min-width: 0 !important;
+  }
+
+  #mobile-filters-sheet:not(.is-open):not(.active) {
+    transform: translateX(-110%) !important;
+    left: 0 !important;
+    right: auto !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+  }
+}
+
+.subcity-pills-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed rgba(13, 110, 82, 0.22);
+}
+
+.subcity-pills-bar[hidden] {
+  display: none !important;
+}
+
+#mobile-subcity-pills {
+  padding: 6px 12px 2px 12px;
+  margin-top: 2px;
+  border-top: none;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+#mobile-subcity-pills::-webkit-scrollbar {
+  display: none;
+}
+
+.subcity-pill {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(13, 110, 82, 0.24);
+  background: rgba(13, 110, 82, 0.05);
+  color: #1E293B;
+  font-family: var(--font-body);
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+@media (max-width: 1023px) {
+  .subcity-pill {
+    min-height: 34px;
+    padding: 0 11px;
+    font-size: 0.78rem;
+  }
+}
+
+.subcity-pill:hover {
+  border-color: #0D6E52;
+  color: #0D6E52;
+  background: rgba(13, 110, 82, 0.12);
+}
+
+.subcity-pill.active {
+  background: #0D6E52;
+  border-color: #0D6E52;
+  color: #FFFFFF;
+}
+
+.subcity-pill-count {
+  opacity: 0.78;
+  font-weight: 600;
+  margin-left: 3px;
+}
+
+[data-theme="dark"] .subcity-pill {
+  background: rgba(16, 185, 129, 0.1);
+  border-color: rgba(16, 185, 129, 0.28);
+  color: #E2E8F0;
+}
+
+[data-theme="dark"] .subcity-pill.active {
+  background: #0D6E52;
+  border-color: #10B981;
+  color: #FFFFFF;
+}

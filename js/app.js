@@ -157,16 +157,98 @@ window.REGION_META = {
   langley: { key: "langley", label: "Langley", icon: "🐎" }
 };
 
+window.MACRO_REGION_CITIES = {
+  vancouver: ['vancouver'],
+  'metro-van': [
+    'surrey', 'burnaby', 'richmond', 'new-west', 'langley',
+    'north-vancouver', 'west-vancouver', 'coquitlam', 'port-coquitlam',
+    'port-moody', 'delta', 'maple-ridge', 'pitt-meadows', 'white-rock', 'bowen-island'
+  ],
+  'fraser-valley': ['abbotsford', 'chilliwack', 'mission'],
+  'sea-to-sky': ['squamish', 'whistler', 'pemberton', 'britannia-beach']
+};
+
+window.CITY_DISPLAY_LABELS = {
+  vancouver: 'Vancouver',
+  surrey: 'Surrey',
+  burnaby: 'Burnaby',
+  richmond: 'Richmond',
+  'new-west': 'New West',
+  langley: 'Langley',
+  'north-vancouver': 'North Van',
+  'west-vancouver': 'West Van',
+  coquitlam: 'Coquitlam',
+  'port-coquitlam': 'Port Coquitlam',
+  'port-moody': 'Port Moody',
+  delta: 'Delta',
+  'maple-ridge': 'Maple Ridge',
+  'pitt-meadows': 'Pitt Meadows',
+  'white-rock': 'White Rock',
+  'bowen-island': 'Bowen Island',
+  abbotsford: 'Abbotsford',
+  chilliwack: 'Chilliwack',
+  mission: 'Mission',
+  squamish: 'Squamish',
+  whistler: 'Whistler',
+  pemberton: 'Pemberton',
+  'britannia-beach': 'Britannia Beach'
+};
+
 window.normalizeRegionKey = function (raw) {
   const s = String(raw || 'all').trim().toLowerCase();
+  if (s === 'all' || !s) return 'all';
+  if (s === 'metro-van' || s === 'metro vancouver' || s === 'metro van') return 'metro-van';
+  if (s === 'fraser-valley' || s === 'fraser valley') return 'fraser-valley';
+  if (s === 'sea-to-sky' || s === 'sea to sky') return 'sea-to-sky';
   if (s === 'vancouver' || s === 'van') return 'vancouver';
-  if (s === 'surrey' || s === 'white rock') return 'surrey';
+  if (s === 'north vancouver' || s === 'north-vancouver' || s === 'north van') return 'north-vancouver';
+  if (s === 'west vancouver' || s === 'west-vancouver' || s === 'west van') return 'west-vancouver';
+  if (s === 'surrey' || s === 'south surrey') return 'surrey';
+  if (s === 'white rock' || s === 'white-rock') return 'white-rock';
   if (s === 'burnaby') return 'burnaby';
   if (s === 'richmond') return 'richmond';
   if (s === 'new-west' || s === 'new west' || s === 'newwest' || s === 'new westminster' || s === 'new-westminster') return 'new-west';
-  if (s === 'langley' || s === 'fort langley') return 'langley';
+  if (s === 'langley' || s === 'fort langley' || s === 'langley city' || s === 'langley township') return 'langley';
+  if (s === 'coquitlam') return 'coquitlam';
+  if (s === 'port coquitlam' || s === 'port-coquitlam' || s === 'poco') return 'port-coquitlam';
+  if (s === 'port moody' || s === 'port-moody' || s === 'pomo') return 'port-moody';
+  if (s === 'delta' || s === 'ladner' || s === 'tsawwassen') return 'delta';
+  if (s === 'maple ridge' || s === 'maple-ridge') return 'maple-ridge';
+  if (s === 'pitt meadows' || s === 'pitt-meadows') return 'pitt-meadows';
+  if (s === 'bowen island' || s === 'bowen-island') return 'bowen-island';
+  if (s === 'abbotsford') return 'abbotsford';
+  if (s === 'chilliwack') return 'chilliwack';
+  if (s === 'mission') return 'mission';
+  if (s === 'squamish') return 'squamish';
+  if (s === 'whistler') return 'whistler';
+  if (s === 'pemberton') return 'pemberton';
+  if (s === 'britannia beach' || s === 'britannia-beach') return 'britannia-beach';
   return 'all';
 };
+
+window.getMacroRegionForCity = function (cityKey) {
+  const norm = window.normalizeRegionKey(cityKey);
+  if (window.MACRO_REGION_CITIES[norm]) return norm;
+  for (const [macro, cities] of Object.entries(window.MACRO_REGION_CITIES)) {
+    if (cities.includes(norm)) return macro;
+  }
+  return 'metro-van';
+};
+
+function decodeHtmlEntities(str) {
+  if (typeof str !== 'string' || !str.includes('&')) return str;
+  return str
+    .replace(/&ndash;/gi, '–')
+    .replace(/&mdash;/gi, '—')
+    .replace(/&rsquo;|&#8217;|&#x2019;/gi, '’')
+    .replace(/&lsquo;|&#8216;|&#x2018;/gi, '‘')
+    .replace(/&rdquo;|&#8221;|&#x201d;/gi, '”')
+    .replace(/&ldquo;|&#8220;|&#x201c;/gi, '“')
+    .replace(/&nbsp;|&#160;/gi, ' ')
+    .replace(/&#038;|&amp;/gi, '&')
+    .replace(/&quot;|&#34;/gi, '"')
+    .replace(/&#039;|&apos;/gi, "'");
+}
 
 window.SURREY_MACRO_GROUPS = window.SURREY_MACRO_GROUPS || [
   {
@@ -516,11 +598,12 @@ window.trackAnonymousEvent = function (path, title) {
   }
 };
 
-const ALL_CITY_REGIONS = ['vancouver', 'surrey', 'burnaby', 'richmond', 'new-west', 'langley'];
+const ALL_CITY_REGIONS = ['vancouver', 'metro-van', 'fraser-valley', 'sea-to-sky'];
 
 const state = {
   region: 'all',
   selectedRegions: new Set(),
+  selectedSubCities: new Set(),
   minBudget: 0,
   maxBudget: 50,
   hideDaily: false,
@@ -637,11 +720,17 @@ function matchesLocation(event, filterState) {
     return coords.lat <= b.north && coords.lat >= b.south && coords.lng >= b.west && coords.lng <= b.east;
   }
 
-  // 4. City / Region filter active
+  // 4. 2-Tier Region -> Sub-City filter active
   delete event._distanceKm;
+  if (fs.selectedSubCities && fs.selectedSubCities.size > 0) {
+    const evCityKey = window.normalizeRegionKey(event.city || event.region || '');
+    return fs.selectedSubCities.has(evCityKey);
+  }
   if (fs.selectedRegions && fs.selectedRegions.size > 0) {
-    const evRegionKey = window.normalizeRegionKey(event.region || event.city || 'vancouver');
-    return fs.selectedRegions.has(evRegionKey);
+    const evCityKey = window.normalizeRegionKey(event.city || event.region || '');
+    if (fs.selectedRegions.has(evCityKey)) return true;
+    const evMacroKey = window.getMacroRegionForCity(evCityKey);
+    return fs.selectedRegions.has(evMacroKey);
   }
 
   // 5. All locations
@@ -1716,6 +1805,10 @@ function getEventRow2TimeDisplay(ev, topDate, bucketKey) {
 
 function normalizeActiveEvent(item) {
   if (!item) return item;
+  if (typeof item.title === 'string') item.title = decodeHtmlEntities(item.title);
+  if (typeof item.clean_title === 'string') item.clean_title = decodeHtmlEntities(item.clean_title);
+  if (typeof item.description === 'string') item.description = decodeHtmlEntities(item.description);
+  if (typeof item.synopsis === 'string') item.synopsis = decodeHtmlEntities(item.synopsis);
 
   const price = (item.pricing_all_in_cad && item.pricing_all_in_cad.regular !== undefined && item.pricing_all_in_cad.regular !== null)
     ? Number(item.pricing_all_in_cad.regular)
@@ -4809,8 +4902,9 @@ function setRegionFilter(region) {
   const validRegion = window.normalizeRegionKey(region);
   if (validRegion === 'all') {
     state.selectedRegions.clear();
+    if (state.selectedSubCities) state.selectedSubCities.clear();
   } else {
-    // Selecting a specific City clears mapBounds and radiusKm so municipal filter never conflicts
+    // Selecting a specific Region/City clears mapBounds and radiusKm so municipal filter never conflicts
     state.mapBounds = null;
     state.radiusKm = null;
     if (typeof window.syncMapSearchAreaPill === 'function') window.syncMapSearchAreaPill();
@@ -4820,18 +4914,122 @@ function setRegionFilter(region) {
     } else {
       state.selectedRegions.add(validRegion);
     }
+    // Prune any sub-cities that no longer belong to an active macro-region
+    if (state.selectedSubCities && state.selectedSubCities.size > 0) {
+      const allowedSub = new Set();
+      state.selectedRegions.forEach(r => {
+        (window.MACRO_REGION_CITIES[r] || [r]).forEach(c => allowedSub.add(c));
+      });
+      Array.from(state.selectedSubCities).forEach(sc => {
+        if (!allowedSub.has(sc)) state.selectedSubCities.delete(sc);
+      });
+    }
   }
   syncRegionStateString();
   window._userChangedRegion = true;
 
   renderRegionPills();
+  renderSubCityPills();
   applyFiltersAndRender();
 
   if (typeof window.panMapToRegion === 'function') {
-    window.panMapToRegion(state.selectedRegions);
+    window.panMapToRegion(state.selectedSubCities && state.selectedSubCities.size > 0 ? state.selectedSubCities : state.selectedRegions);
   }
 }
 window.setRegionFilter = setRegionFilter;
+
+function toggleSubCityFilter(cityKey) {
+  const norm = window.normalizeRegionKey(cityKey);
+  if (!norm || norm === 'all') return;
+  if (!state.selectedSubCities) state.selectedSubCities = new Set();
+  state.mapBounds = null;
+  state.radiusKm = null;
+  if (typeof window.syncMapSearchAreaPill === 'function') window.syncMapSearchAreaPill();
+  if (typeof window.syncLocationFilterUI === 'function') window.syncLocationFilterUI();
+
+  if (state.selectedSubCities.has(norm)) {
+    state.selectedSubCities.delete(norm);
+  } else {
+    state.selectedSubCities.add(norm);
+  }
+  renderSubCityPills();
+  applyFiltersAndRender();
+  if (typeof window.panMapToRegion === 'function') {
+    window.panMapToRegion(state.selectedSubCities.size > 0 ? state.selectedSubCities : state.selectedRegions);
+  }
+}
+window.toggleSubCityFilter = toggleSubCityFilter;
+
+function renderSubCityPills() {
+  const containers = [
+    document.getElementById('rail-subcity-pills'),
+    document.getElementById('mobile-subcity-pills')
+  ].filter(Boolean);
+  if (containers.length === 0) return;
+
+  // Determine candidate sub-cities from active macro-regions that have > 1 city (Metro Van, Fraser Valley, Sea-to-Sky)
+  const candidateCities = [];
+  if (state.selectedRegions && state.selectedRegions.size > 0) {
+    state.selectedRegions.forEach(r => {
+      const list = window.MACRO_REGION_CITIES[r];
+      if (Array.isArray(list) && list.length > 1) {
+        list.forEach(c => {
+          if (!candidateCities.includes(c)) candidateCities.push(c);
+        });
+      }
+    });
+  }
+
+  if (candidateCities.length === 0) {
+    containers.forEach(el => {
+      el.hidden = true;
+      el.innerHTML = '';
+    });
+    return;
+  }
+
+  // Count active catalog events per sub-city so 0-event cities stay hidden
+  const catalog = Array.isArray(window.currentActiveCatalog) && window.currentActiveCatalog.length > 0
+    ? window.currentActiveCatalog
+    : (Array.isArray(ALL_EVENTS) ? ALL_EVENTS : []);
+  const counts = {};
+  catalog.forEach(ev => {
+    const ck = window.normalizeRegionKey(ev.city || ev.region || '');
+    if (ck && ck !== 'all') counts[ck] = (counts[ck] || 0) + 1;
+  });
+
+  const activeCities = candidateCities
+    .filter(ck => (counts[ck] || 0) > 0)
+    .sort((a, b) => (counts[b] || 0) - (counts[a] || 0));
+
+  if (activeCities.length <= 1) {
+    containers.forEach(el => {
+      el.hidden = true;
+      el.innerHTML = '';
+    });
+    return;
+  }
+
+  const html = activeCities.map(ck => {
+    const isAct = Boolean(state.selectedSubCities && state.selectedSubCities.has(ck));
+    const lbl = window.CITY_DISPLAY_LABELS[ck] || ck;
+    return `<button type="button" class="subcity-pill ${isAct ? 'active' : ''}" data-subcity="${escapeHtml(ck)}" aria-pressed="${isAct ? 'true' : 'false'}">${escapeHtml(lbl)}<span class="subcity-pill-count">(${counts[ck]})</span></button>`;
+  }).join('');
+
+  containers.forEach(el => {
+    el.innerHTML = html;
+    el.hidden = false;
+    if (!el._van50SubCityBound) {
+      el._van50SubCityBound = true;
+      el.addEventListener('click', (e) => {
+        const btn = e.target.closest('.subcity-pill[data-subcity]');
+        if (!btn) return;
+        toggleSubCityFilter(btn.getAttribute('data-subcity'));
+      });
+    }
+  });
+}
+window.renderSubCityPills = renderSubCityPills;
 
 function renderRegionPills() {
   const containers = [
@@ -9240,7 +9438,9 @@ function renderSingleEventCardHtml(ev, bucketKey, options) {
 
 function resetAllFilters() {
   state.selectedRegions.clear();
+  if (state.selectedSubCities) state.selectedSubCities.clear();
   syncRegionStateString();
+  if (typeof renderSubCityPills === 'function') renderSubCityPills();
   state.mapBounds = null;
   state.origin = null;
   state.radiusKm = null;
@@ -10746,7 +10946,9 @@ window.applyMapBoundsFilter = function (boundsObj) {
   };
   // Override selectedCity to 'All' and clear radiusKm so panning outside a municipal border never causes false 0-result conflicts
   state.selectedRegions.clear();
+  if (state.selectedSubCities) state.selectedSubCities.clear();
   syncRegionStateString();
+  if (typeof renderSubCityPills === 'function') renderSubCityPills();
   state.radiusKm = null;
   state.origin = null;
   state.sortBy = 'date';
@@ -10773,7 +10975,9 @@ window.setLocationOrigin = function (originObj, radiusKm = 10, opts = {}) {
   state.radiusKm = radiusKm === null ? null : Number(radiusKm);
   state.mapBounds = null;
   state.selectedRegions.clear();
+  if (state.selectedSubCities) state.selectedSubCities.clear();
   syncRegionStateString();
+  if (typeof renderSubCityPills === 'function') renderSubCityPills();
   setLocationOriginError('');
   renderRegionPills();
   window.syncLocationFilterUI();
