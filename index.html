@@ -35,12 +35,12 @@
   <meta http-equiv="X-Content-Type-Options" content="nosniff">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta http-equiv="Content-Security-Policy"
-    content="default-src 'self'; script-src 'self' https://*.googleapis.com https://*.gstatic.com https://gc.zgo.at 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com https://van50.goatcounter.com; connect-src 'self' https://*.googleapis.com https://*.gstatic.com https://*.google.com https://script.google.com https://script.googleusercontent.com https://van50.goatcounter.com data:; worker-src 'self' blob:; frame-src 'self' https://*.google.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';">
+    content="default-src 'self'; script-src 'self' https://*.googleapis.com https://*.gstatic.com https://gc.zgo.at 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://*.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.googleusercontent.com https://van50.goatcounter.com; connect-src 'self' https://*.googleapis.com https://*.gstatic.com https://*.google.com https://script.google.com https://script.googleusercontent.com https://van50.goatcounter.com https://nominatim.openstreetmap.org data:; worker-src 'self' blob:; frame-src 'self' https://*.google.com; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';">
   <meta name="van50-maps-key" content="AIzaSyAzpE5cht7VwkSO4t6g37PGr7tHzayctbg">
   <meta name="van50-submissions-url"
     content="https://script.google.com/macros/s/AKfycbwbUvlCMYbBH9ukYSc_OaP9qF1nMtvhcEgsajmbTDmrun89CxQDoHMledPyTRWuqUK7vA/exec">
   <link rel="stylesheet" href="css/style.css?v=9.1.0">
-  <link rel="stylesheet" href="css/components.css?v=9.1.0">
+  <link rel="stylesheet" href="css/components.css?v=9.2.1">
   
   <script data-goatcounter="https://van50.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
@@ -217,7 +217,33 @@
           
           <div class="drawer-filter-section rail-city-section" id="rail-city-section">
             <div class="drawer-section-header">
-              <span><strong>City</strong></span>
+              <span><strong>Location &amp; City</strong></span>
+            </div>
+            <form class="location-search-form" id="location-origin-form" autocomplete="off">
+              <div class="location-search-row">
+                <input type="text" id="location-origin-input" class="location-origin-input"
+                  placeholder="Address, postal code, or landmark…"
+                  aria-label="Enter address, postal code, or landmark">
+                <button type="submit" id="location-origin-submit" class="location-go-btn" title="Search near this address or postal code">Go</button>
+              </div>
+              <div class="location-quick-actions">
+                <button type="button" id="location-near-me-btn" class="location-near-me-btn" title="Filter outings near your current location">
+                  <span aria-hidden="true">📍</span> <span>Near Me</span>
+                </button>
+                <button type="button" id="location-drop-pin-btn" class="location-near-me-btn location-drop-pin-btn" aria-pressed="false" title="Click or tap anywhere on the map to drop a search pin">
+                  <span aria-hidden="true">📌</span> <span>Drop Pin</span>
+                </button>
+                <span id="location-origin-active-label" class="location-origin-active-label" hidden></span>
+              </div>
+              <div id="location-origin-error" class="location-origin-error" role="alert" hidden></div>
+            </form>
+            <div class="location-radius-bar" id="location-radius-bar" role="group" aria-label="Search Radius" hidden>
+              <button type="button" class="radius-pill" data-radius-km="5" aria-pressed="false">5 km</button>
+              <button type="button" class="radius-pill active" data-radius-km="10" aria-pressed="true">10 km</button>
+              <button type="button" class="radius-pill" data-radius-km="25" aria-pressed="false">25 km</button>
+              <button type="button" class="radius-pill" data-radius-km="50" aria-pressed="false">50 km</button>
+              <button type="button" class="radius-pill" data-radius-km="any" aria-pressed="false">Any Distance</button>
+              <button type="button" class="radius-pill radius-pill-clear" id="location-origin-clear-btn" aria-label="Clear location filter">Clear ×</button>
             </div>
             <div class="rail-city-pills" id="rail-city-pills" role="group" aria-label="City Filter">
               <button type="button" class="region-pill active" data-region="all" aria-pressed="true">All</button>
@@ -399,6 +425,14 @@
           <button type="button" id="desktop-map-hide-btn" class="desktop-map-overlay-pill desktop-map-hide-pill"
             data-switch-view="cards" aria-label="Hide Map" title="Hide Map (M)">
             <span>✕ Hide Map</span>
+          </button>
+          <button type="button" id="map-search-area-btn" class="map-search-area-btn" hidden
+            aria-label="Search events in this map area">
+            <span id="map-search-area-label">🔍 Search this area</span>
+          </button>
+          <button type="button" id="map-drop-pin-banner" class="map-drop-pin-banner" hidden
+            aria-label="Cancel drop pin mode">
+            <span>📌 Click or tap anywhere on the map to drop a pin · Cancel ×</span>
           </button>
           <div class="map-edge-swipe-guard" aria-hidden="true"></div>
           <div id="van50-map-canvas" role="application" aria-label="Interactive Google Map of Events"></div>
@@ -656,8 +690,8 @@
   
   <script src="js/data.js?v=8.5.0"></script>
   <script src="js/accessibility.js?v=8.5.0"></script>
-  <script src="js/map.js?v=9.1.0"></script>
-  <script src="js/app.js?v=9.1.0"></script>
+  <script src="js/map.js?v=9.2.1"></script>
+  <script src="js/app.js?v=9.2.1"></script>
   <script src="js/pwa-install.js?v=8.5.0"></script>
 </body>
 </html>

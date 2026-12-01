@@ -820,19 +820,23 @@ function renderMapMarkers(filteredEvents, options = {}) {
 
   const activeRegion = String(options.region || window.van50SelectedRegion || 'all').toLowerCase();
   if (activeRegion === 'surrey') {
-    mapInstance.panTo({ lat: 49.135, lng: -122.820 });
-    mapInstance.setZoom(11);
+    runProgrammaticMapMove(() => {
+      mapInstance.panTo({ lat: 49.135, lng: -122.820 });
+      mapInstance.setZoom(11);
+    });
   } else if (!options.skipFitBounds && markersArray.length > 0) {
-    mapInstance.fitBounds(bounds);
-    if (markersArray.length === 1) {
-      mapInstance.setZoom(15);
-    } else {
-      window.google.maps.event.addListenerOnce(mapInstance, 'idle', () => {
-        if (mapInstance.getZoom() > 15) {
-          mapInstance.setZoom(15);
-        }
-      });
-    }
+    runProgrammaticMapMove(() => {
+      mapInstance.fitBounds(bounds);
+      if (markersArray.length === 1) {
+        mapInstance.setZoom(15);
+      } else {
+        window.google.maps.event.addListenerOnce(mapInstance, 'idle', () => {
+          if (mapInstance.getZoom() > 15) {
+            runProgrammaticMapMove(() => mapInstance.setZoom(15));
+          }
+        });
+      }
+    });
   }
 }
 
@@ -889,7 +893,14 @@ async function initVancouverMap() {
         isInfoWindowOpen = false;
       });
 
-      mapInstance.addListener('click', () => {
+      mapInstance.addListener('click', (e) => {
+        if (isPinDropMode && e && e.latLng) {
+          const lat = e.latLng.lat();
+          const lng = e.latLng.lng();
+          togglePinDropMode(false);
+          dropSearchPinAt(lat, lng);
+          return;
+        }
         collapseMapLegendOnMobile();
         if (sharedInfoWindow) {
           sharedInfoWindow.close();
@@ -897,9 +908,37 @@ async function initVancouverMap() {
         }
       });
 
+      mapInstance.addListener('rightclick', (e) => {
+        if (e && e.latLng) {
+          togglePinDropMode(false);
+          dropSearchPinAt(e.latLng.lat(), e.latLng.lng());
+        }
+      });
+
       mapInstance.addListener('dragstart', () => {
         collapseMapLegendOnMobile();
       });
+
+      mapInstance.addListener('dragend', () => {
+        if (!isProgrammaticMapMove) {
+          userMovedMapPendingSearch = true;
+        }
+      });
+
+      mapInstance.addListener('zoom_changed', () => {
+        if (!isProgrammaticMapMove) {
+          userMovedMapPendingSearch = true;
+        }
+      });
+
+      mapInstance.addListener('idle', () => {
+        if (isProgrammaticMapMove) return;
+        if (userMovedMapPendingSearch) {
+          syncMapSearchAreaPill({ userMoved: true });
+        }
+      });
+
+      bindMapSearchAreaButton();
 
       window.vancouverMapInstance = mapInstance;
       window.vancouverMapInfoWindow = sharedInfoWindow;
@@ -1008,8 +1047,10 @@ async function centerMapOnUserLocation() {
       if (!mapInstance || !window.google || !window.google.maps) return;
 
       const userPos = { lat, lng };
-      mapInstance.panTo(userPos);
-      mapInstance.setZoom(13);
+      runProgrammaticMapMove(() => {
+        mapInstance.panTo(userPos);
+        mapInstance.setZoom(13);
+      });
 
       if (userLocationMarker) {
         userLocationMarker.setPosition(userPos);
@@ -1023,6 +1064,10 @@ async function centerMapOnUserLocation() {
           zIndex: 999,
           clickable: false
         });
+      }
+
+      if (typeof window.setLocationOrigin === 'function') {
+        window.setLocationOrigin({ lat, lng, label: 'My Location' }, 10);
       }
 
       const allJumpButtons = document.querySelectorAll('#map-jump-pills button');
@@ -1120,8 +1165,10 @@ async function jumpToMapArea(areaNameOrBtn, explicitLat, explicitLng, explicitZo
   }
 
   if (mapInstance && window.google && window.google.maps) {
-    mapInstance.panTo({ lat: targetCoords.lat, lng: targetCoords.lng });
-    mapInstance.setZoom(targetZoom);
+    runProgrammaticMapMove(() => {
+      mapInstance.panTo({ lat: targetCoords.lat, lng: targetCoords.lng });
+      mapInstance.setZoom(targetZoom);
+    });
   }
 }
 
@@ -1148,29 +1195,22 @@ async function panMapToRegion(region) {
 
   if (regionList.length === 1) {
     const norm = regionList[0];
-    if (norm === 'surrey') {
-      mapInstance.panTo({ lat: 49.135, lng: -122.820 });
-      mapInstance.setZoom(11);
-      return;
-    } else if (norm === 'vancouver') {
-      mapInstance.panTo({ lat: 49.265, lng: -123.120 });
-      mapInstance.setZoom(12);
-      return;
-    } else if (norm === 'burnaby') {
-      mapInstance.panTo({ lat: 49.2488, lng: -122.9805 });
-      mapInstance.setZoom(12);
-      return;
-    } else if (norm === 'richmond') {
-      mapInstance.panTo({ lat: 49.1666, lng: -123.1336 });
-      mapInstance.setZoom(12);
-      return;
-    } else if (norm === 'new-west' || norm === 'new west' || norm === 'new westminster') {
-      mapInstance.panTo({ lat: 49.2057, lng: -122.9110 });
-      mapInstance.setZoom(13);
-      return;
-    } else if (norm === 'langley') {
-      mapInstance.panTo({ lat: 49.1180, lng: -122.6350 });
-      mapInstance.setZoom(11);
+    const cityCenters = {
+      surrey: { lat: 49.135, lng: -122.820, zoom: 11 },
+      vancouver: { lat: 49.265, lng: -123.120, zoom: 12 },
+      burnaby: { lat: 49.2488, lng: -122.9805, zoom: 12 },
+      richmond: { lat: 49.1666, lng: -123.1336, zoom: 12 },
+      'new-west': { lat: 49.2057, lng: -122.9110, zoom: 13 },
+      'new west': { lat: 49.2057, lng: -122.9110, zoom: 13 },
+      'new westminster': { lat: 49.2057, lng: -122.9110, zoom: 13 },
+      langley: { lat: 49.1180, lng: -122.6350, zoom: 11 }
+    };
+    if (cityCenters[norm]) {
+      const c = cityCenters[norm];
+      runProgrammaticMapMove(() => {
+        mapInstance.panTo({ lat: c.lat, lng: c.lng });
+        mapInstance.setZoom(c.zoom);
+      });
       return;
     }
   }
@@ -1185,10 +1225,12 @@ function fitActiveMapMarkers() {
     const pos = m.getPosition();
     if (pos) bounds.extend(pos);
   });
-  mapInstance.fitBounds(bounds);
-  if (markersArray.length === 1) {
-    mapInstance.setZoom(15);
-  }
+  runProgrammaticMapMove(() => {
+    mapInstance.fitBounds(bounds);
+    if (markersArray.length === 1) {
+      mapInstance.setZoom(15);
+    }
+  });
 }
 
 function bindTownCentreJumpButtons() {
@@ -1373,6 +1415,268 @@ function closeActiveMapInfoWindow() {
   return false;
 }
 
+// ==============================================================================
+// SPATIAL MAP CONTROLS: "SEARCH THIS AREA" + ORIGIN PIN & RADIUS CIRCLE
+// ==============================================================================
+let isProgrammaticMapMove = false;
+let programmaticMoveTimer = null;
+let userMovedMapPendingSearch = false;
+let isPinDropMode = false;
+let originSearchMarker = null;
+let originRadiusCircle = null;
+
+function inferFriendlyPinLabel(lat, lng) {
+  try {
+    if (typeof HOOD_COORDS === 'object' && HOOD_COORDS && typeof window.haversineKm === 'function') {
+      let bestName = null;
+      let bestDist = Infinity;
+      Object.entries(HOOD_COORDS).forEach(([name, coords]) => {
+        if (!coords || !Number.isFinite(coords.lat) || !Number.isFinite(coords.lng)) return;
+        const d = window.haversineKm(lat, lng, coords.lat, coords.lng);
+        if (d < bestDist) {
+          bestDist = d;
+          bestName = name;
+        }
+      });
+      if (bestName && bestDist <= 8) {
+        return `Near ${bestName}`;
+      }
+    }
+  } catch (_) { }
+  return 'Pinned Spot';
+}
+
+function dropSearchPinAt(lat, lng, opts = {}) {
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+  const label = inferFriendlyPinLabel(lat, lng);
+  const activeRadius = (window.filterState && window.filterState.radiusKm !== undefined && window.filterState.origin)
+    ? window.filterState.radiusKm
+    : 10;
+  if (typeof window.setLocationOrigin === 'function') {
+    window.setLocationOrigin({ lat, lng, label }, activeRadius, opts);
+  }
+}
+
+async function togglePinDropMode(forceState) {
+  const nextState = typeof forceState === 'boolean' ? forceState : !isPinDropMode;
+  isPinDropMode = nextState;
+
+  const dropBtn = document.getElementById('location-drop-pin-btn');
+  const banner = document.getElementById('map-drop-pin-banner');
+  const searchAreaBtn = document.getElementById('map-search-area-btn');
+
+  if (dropBtn) {
+    dropBtn.classList.toggle('is-pin-drop-active', isPinDropMode);
+    dropBtn.setAttribute('aria-pressed', isPinDropMode ? 'true' : 'false');
+  }
+
+  if (isPinDropMode) {
+    // Ensure map is open & visible (e.g., on mobile or cards-only desktop view)
+    const mapWrapper = document.getElementById('map-view-wrapper');
+    const isMapVisible = Boolean(mapWrapper && (mapWrapper.classList.contains('active') || mapWrapper.style.display === 'block'));
+    if (!isMapVisible) {
+      const mapViewBtn = document.querySelector('[data-switch-view="map"], [data-view-mode="map"]');
+      if (mapViewBtn) mapViewBtn.click();
+    }
+    // Close mobile filter drawer if open so user can immediately tap the map
+    const mobileSheet = document.getElementById('mobile-filters-sheet');
+    if (mobileSheet && mobileSheet.classList.contains('is-open') && window.innerWidth < 1024) {
+      const closeBtn = document.getElementById('mobile-sheet-apply-btn') || document.getElementById('mobile-sheet-close-btn');
+      if (closeBtn) closeBtn.click();
+    }
+    if (!mapInstance) {
+      await initVancouverMap();
+    }
+    if (mapInstance && window.google && window.google.maps) {
+      mapInstance.setOptions({ draggableCursor: 'crosshair' });
+    }
+    if (searchAreaBtn) searchAreaBtn.hidden = true;
+    if (banner) {
+      banner.hidden = false;
+      if (!banner._van50Bound) {
+        banner._van50Bound = true;
+        banner.addEventListener('click', () => togglePinDropMode(false));
+      }
+    }
+  } else {
+    if (mapInstance && window.google && window.google.maps) {
+      mapInstance.setOptions({ draggableCursor: null });
+    }
+    if (banner) banner.hidden = true;
+    syncMapSearchAreaPill();
+  }
+}
+
+function runProgrammaticMapMove(fn) {
+  isProgrammaticMapMove = true;
+  userMovedMapPendingSearch = false;
+  if (programmaticMoveTimer) clearTimeout(programmaticMoveTimer);
+  try {
+    fn();
+  } finally {
+    if (mapInstance && window.google && window.google.maps) {
+      window.google.maps.event.addListenerOnce(mapInstance, 'idle', () => {
+        isProgrammaticMapMove = false;
+      });
+    }
+    programmaticMoveTimer = setTimeout(() => {
+      isProgrammaticMapMove = false;
+    }, 550);
+  }
+}
+
+function syncMapSearchAreaPill(opts = {}) {
+  const btn = document.getElementById('map-search-area-btn');
+  const lbl = document.getElementById('map-search-area-label');
+  if (!btn || !lbl) return;
+  const hasMapBounds = Boolean(window.filterState && window.filterState.mapBounds);
+
+  if (opts.justApplied) {
+    userMovedMapPendingSearch = false;
+    btn.hidden = false;
+    btn.classList.add('is-active');
+    lbl.textContent = '✓ Map area filtered · Clear ×';
+    return;
+  }
+
+  if (opts.userMoved) {
+    btn.hidden = false;
+    btn.classList.remove('is-active');
+    lbl.textContent = hasMapBounds ? '🔍 Search this updated area' : '🔍 Search this area';
+    return;
+  }
+
+  if (hasMapBounds) {
+    btn.hidden = false;
+    btn.classList.add('is-active');
+    lbl.textContent = '✓ Map area filtered · Clear ×';
+  } else {
+    userMovedMapPendingSearch = false;
+    btn.hidden = true;
+    btn.classList.remove('is-active');
+    lbl.textContent = '🔍 Search this area';
+  }
+}
+
+function bindMapSearchAreaButton() {
+  const btn = document.getElementById('map-search-area-btn');
+  if (!btn || btn._van50SearchAreaBound) return;
+  btn._van50SearchAreaBound = true;
+  btn.addEventListener('click', () => {
+    const hasMapBounds = Boolean(window.filterState && window.filterState.mapBounds);
+    // If active and user hasn't moved the map again, clicking clears the map bounds filter
+    if (hasMapBounds && !userMovedMapPendingSearch && btn.classList.contains('is-active')) {
+      if (typeof window.clearMapBoundsFilter === 'function') {
+        window.clearMapBoundsFilter();
+      }
+      return;
+    }
+    if (!mapInstance || !window.google || !window.google.maps) return;
+    const b = mapInstance.getBounds();
+    if (!b) return;
+    const ne = b.getNorthEast();
+    const sw = b.getSouthWest();
+    if (!ne || !sw) return;
+    userMovedMapPendingSearch = false;
+    if (typeof window.applyMapBoundsFilter === 'function') {
+      window.applyMapBoundsFilter({
+        north: ne.lat(),
+        south: sw.lat(),
+        east: ne.lng(),
+        west: sw.lng()
+      });
+    }
+  });
+}
+
+function clearMapOriginMarker() {
+  if (originSearchMarker) {
+    try { originSearchMarker.setMap(null); } catch (_) { }
+    originSearchMarker = null;
+  }
+  if (originRadiusCircle) {
+    try { originRadiusCircle.setMap(null); } catch (_) { }
+    originRadiusCircle = null;
+  }
+}
+
+async function setMapOriginAndFitRadius(origin, radiusKm, opts = {}) {
+  if (!origin || !Number.isFinite(origin.lat) || !Number.isFinite(origin.lng)) {
+    clearMapOriginMarker();
+    return;
+  }
+  if (!mapInstance) {
+    const mapWrapper = document.getElementById('map-view-wrapper');
+    const isMapVisible = Boolean(mapWrapper && (mapWrapper.classList.contains('active') || mapWrapper.style.display === 'block'));
+    if (!isMapVisible) return;
+    await initVancouverMap();
+  }
+  if (!mapInstance || !window.google || !window.google.maps) return;
+
+  const pos = { lat: Number(origin.lat), lng: Number(origin.lng) };
+  if (originSearchMarker) {
+    originSearchMarker.setPosition(pos);
+    originSearchMarker.setTitle(`${origin.label || 'Search origin'} (drag to move)`);
+    originSearchMarker.setMap(mapInstance);
+  } else {
+    originSearchMarker = new window.google.maps.Marker({
+      position: pos,
+      map: mapInstance,
+      title: `${origin.label || 'Search origin'} (drag to move)`,
+      icon: buildUserLocationMarkerIcon(),
+      zIndex: 1000,
+      draggable: true,
+      clickable: true
+    });
+    originSearchMarker.addListener('dragend', () => {
+      const newPos = originSearchMarker && originSearchMarker.getPosition();
+      if (newPos) {
+        dropSearchPinAt(newPos.lat(), newPos.lng(), { skipFitBounds: true });
+      }
+    });
+  }
+
+  if (radiusKm !== null && radiusKm !== undefined && Number.isFinite(Number(radiusKm)) && Number(radiusKm) > 0) {
+    const radiusMeters = Number(radiusKm) * 1000;
+    if (originRadiusCircle) {
+      originRadiusCircle.setCenter(pos);
+      originRadiusCircle.setRadius(radiusMeters);
+      originRadiusCircle.setMap(mapInstance);
+    } else {
+      originRadiusCircle = new window.google.maps.Circle({
+        map: mapInstance,
+        center: pos,
+        radius: radiusMeters,
+        strokeColor: '#0D6E52',
+        strokeOpacity: 0.65,
+        strokeWeight: 1.75,
+        fillColor: '#10B981',
+        fillOpacity: 0.08,
+        clickable: false
+      });
+    }
+    if (!opts.skipFitBounds) {
+      const circleBounds = originRadiusCircle.getBounds();
+      if (circleBounds) {
+        runProgrammaticMapMove(() => {
+          mapInstance.fitBounds(circleBounds);
+        });
+      }
+    }
+  } else {
+    if (originRadiusCircle) {
+      try { originRadiusCircle.setMap(null); } catch (_) { }
+      originRadiusCircle = null;
+    }
+    if (!opts.skipFitBounds) {
+      runProgrammaticMapMove(() => {
+        mapInstance.panTo(pos);
+        mapInstance.setZoom(12);
+      });
+    }
+  }
+}
+
 if (typeof window !== 'undefined') {
   window.loadGoogleMapsScript = loadGoogleMapsScript;
   window.resolveEventCoords = resolveEventCoords;
@@ -1393,4 +1697,9 @@ if (typeof window !== 'undefined') {
   window.highlightEventMarkerOnMap = highlightEventMarkerOnMap;
   window.clearEventMarkerHighlightOnMap = clearEventMarkerHighlightOnMap;
   window.closeActiveMapInfoWindow = closeActiveMapInfoWindow;
+  window.syncMapSearchAreaPill = syncMapSearchAreaPill;
+  window.setMapOriginAndFitRadius = setMapOriginAndFitRadius;
+  window.clearMapOriginMarker = clearMapOriginMarker;
+  window.togglePinDropMode = togglePinDropMode;
+  window.dropSearchPinAt = dropSearchPinAt;
 }
