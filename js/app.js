@@ -547,9 +547,107 @@ const state = {
   sharedPlanIds: null,
   collapsedTimeGroups: new Set(),
   expiredCount: 0,
-  sortBy: 'date'
+  sortBy: 'date',
+  mapBounds: null,
+  origin: null,
+  radiusKm: null
 };
+window.filterState = state;
 window.van50SelectedRegion = 'all';
+
+const GEOCODE_CACHE_KEY = 'van50_geocode_cache_v1';
+const GEOCODE_CACHE_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+const BC_COVERAGE_BOUNDS = { minLat: 48.90, maxLat: 50.55, minLng: -123.60, maxLng: -121.50 };
+
+function haversineKm(lat1, lng1, lat2, lng2) {
+  const R = 6371;
+  const toRad = (d) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+    Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+window.haversineKm = haversineKm;
+
+function formatDistanceKm(km) {
+  if (typeof km !== 'number' || !Number.isFinite(km) || km < 0) return '';
+  return km < 10 ? `${km.toFixed(1)} km` : `${Math.round(km)} km`;
+}
+window.formatDistanceKm = formatDistanceKm;
+
+function getFiniteEventCoords(ev) {
+  if (!ev) return null;
+  let lat = typeof ev.lat === 'number' ? ev.lat : Number(ev.lat);
+  let lng = typeof ev.lng === 'number' ? ev.lng : Number(ev.lng);
+  if ((!Number.isFinite(lat) || !Number.isFinite(lng)) && Array.isArray(ev.coordinates) && ev.coordinates.length >= 2) {
+    lat = Number(ev.coordinates[0]);
+    lng = Number(ev.coordinates[1]);
+  }
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) return null;
+  return { lat, lng };
+}
+
+/**
+ * Single Source-of-Truth spatial predicate for strict feed-card, count, and map filtering.
+ */
+function matchesLocation(event, filterState) {
+  const fs = filterState || state;
+  const hasOrigin = Boolean(fs.origin && Number.isFinite(fs.origin.lat) && Number.isFinite(fs.origin.lng));
+  const hasRadius = fs.radiusKm !== null && fs.radiusKm !== undefined && Number.isFinite(Number(fs.radiusKm));
+  const hasMapBounds = Boolean(
+    fs.mapBounds &&
+    Number.isFinite(fs.mapBounds.north) &&
+    Number.isFinite(fs.mapBounds.south) &&
+    Number.isFinite(fs.mapBounds.east) &&
+    Number.isFinite(fs.mapBounds.west)
+  );
+
+  // 1. Radius + Origin active
+  if (hasRadius && hasOrigin) {
+    const coords = getFiniteEventCoords(event);
+    if (!coords) {
+      delete event._distanceKm;
+      return false;
+    }
+    const distKm = haversineKm(fs.origin.lat, fs.origin.lng, coords.lat, coords.lng);
+    event._distanceKm = distKm;
+    return distKm <= Number(fs.radiusKm);
+  }
+
+  // 2. Origin active with Any Distance (radiusKm === null)
+  if (hasOrigin && !hasRadius) {
+    const coords = getFiniteEventCoords(event);
+    if (!coords) {
+      delete event._distanceKm;
+      return false;
+    }
+    event._distanceKm = haversineKm(fs.origin.lat, fs.origin.lng, coords.lat, coords.lng);
+    return true;
+  }
+
+  // 3. Map Bounds active ("Search this area")
+  if (hasMapBounds) {
+    delete event._distanceKm;
+    const coords = getFiniteEventCoords(event);
+    if (!coords) return false;
+    const b = fs.mapBounds;
+    return coords.lat <= b.north && coords.lat >= b.south && coords.lng >= b.west && coords.lng <= b.east;
+  }
+
+  // 4. City / Region filter active
+  delete event._distanceKm;
+  if (fs.selectedRegions && fs.selectedRegions.size > 0) {
+    const evRegionKey = window.normalizeRegionKey(event.region || event.city || 'vancouver');
+    return fs.selectedRegions.has(evRegionKey);
+  }
+
+  // 5. All locations
+  return true;
+}
+window.matchesLocation = matchesLocation;
 
 function syncRegionStateString() {
   if (!state.selectedRegions || state.selectedRegions.size === 0 || state.selectedRegions.size >= ALL_CITY_REGIONS.length) {
@@ -2035,7 +2133,7 @@ function normalizeActiveEvent(item) {
 
   const rawHood = String(item.neighborhood || "").trim();
   const rawAddr = String(item.full_address || item.address || "").trim();
-  const explicitMuniMatch = rawAddr.match(/,\s*(North Vancouver|West Vancouver|Burnaby|Richmond|Coquitlam|Port Coquitlam|Port Moody|New Westminster|Surrey|White Rock|Delta|Langley|Maple Ridge|Pitt Meadows|Vancouver)\s*,\s*BC\b/i);
+  const explicitMuniMatch = rawAddr.match(/,\s*(North Vancouver|West Vancouver|Burnaby|Richmond|Coquitlam|Port Coquitlam|Port Moody|New Westminster|Surrey|White Rock|Delta|Langley|Maple Ridge|Pitt Meadows|Abbotsford|Chilliwack|Squamish|Britannia Beach|Whistler|Pemberton|Vancouver)\s*,\s*BC\b/i);
   const explicitAddrCity = explicitMuniMatch ? explicitMuniMatch[1].replace(/\s+/g, " ").trim() : null;
   const locBlob = `${rawHood} ${rawAddr}`;
   const itemCityRaw = String(explicitAddrCity || item.city || "").trim();
@@ -4655,6 +4753,12 @@ function resolveCanonicalNeighborhoodCluster(nhStr, evCity) {
     return "Langley City & Willowbrook";
   }
 
+  if (/^(?:abbotsford|chilliwack)$/i.test(c)) {
+    return "Fraser Valley (Abbotsford & Chilliwack)";
+  }
+  if (/^(?:squamish|britannia beach|whistler|pemberton)$/i.test(c)) {
+    return "Sea-to-Sky (Squamish, Whistler & Pemberton)";
+  }
   if (/^(?:north vancouver|west vancouver|coquitlam|port coquitlam|port moody|delta|maple ridge|pitt meadows)$/i.test(c)) {
     return "North Shore, Burnaby & Metro";
   }
@@ -4706,6 +4810,11 @@ function setRegionFilter(region) {
   if (validRegion === 'all') {
     state.selectedRegions.clear();
   } else {
+    // Selecting a specific City clears mapBounds and radiusKm so municipal filter never conflicts
+    state.mapBounds = null;
+    state.radiusKm = null;
+    if (typeof window.syncMapSearchAreaPill === 'function') window.syncMapSearchAreaPill();
+    if (typeof window.syncLocationFilterUI === 'function') window.syncLocationFilterUI();
     if (state.selectedRegions.has(validRegion)) {
       state.selectedRegions.delete(validRegion);
     } else {
@@ -5810,11 +5919,8 @@ function applyFiltersAndRender() {
       return inPlan;
     }
 
-    // 0. Top-Level Multi-City Region Filter (all | vancouver | surrey | burnaby | richmond | new-west | langley)
-    if (state.selectedRegions && state.selectedRegions.size > 0) {
-      const evRegionKey = window.normalizeRegionKey(ev.region || ev.city || 'vancouver');
-      if (!state.selectedRegions.has(evRegionKey)) return false;
-    }
+    // 0. Unified Spatial & City Location Filter (Radius + Origin / Map Bounds / City Pills)
+    if (!matchesLocation(ev, state)) return false;
 
     // Venue Isolation Filter (Requirement 3: When clicking events at a venue, show all events at the venue)
     if (state.selectedVenue) {
@@ -6012,7 +6118,9 @@ function applyFiltersAndRender() {
     filtered.sort((a, b) => (b._searchScore || 0) - (a._searchScore || 0));
   }
 
-  if (state.sortBy === 'price-asc' || state.sortBy === 'price') {
+  if (state.sortBy === 'distance' && state.origin) {
+    filtered.sort((a, b) => (a._distanceKm ?? 99999) - (b._distanceKm ?? 99999));
+  } else if (state.sortBy === 'price-asc' || state.sortBy === 'price') {
     filtered.sort((a, b) => (Number(a.price) || 0) - (Number(b.price) || 0));
   } else if (state.sortBy === 'price-desc') {
     filtered.sort((a, b) => (Number(b.price) || 0) - (Number(a.price) || 0));
@@ -6111,12 +6219,21 @@ function applyFiltersAndRender() {
       heroActiveCountEl.innerHTML = `Showing <strong>${Number(filtered.length)}</strong> outings under $50`;
     }
 
-    const hasResultsBadges = Boolean(tagBadgeHtml || themeFilterPillHtml || excludedPillsHtml || crossCategoryBannerHtml);
+    const hasResultsBadges = Boolean(tagBadgeHtml || themeFilterPillHtml || excludedPillsHtml || crossCategoryBannerHtml || state.origin);
     countBar.classList.toggle('is-empty-mobile', !hasResultsBadges);
+
+    const sortToggleHtml = state.origin ? `
+      <div class="feed-sort-toggle" role="group" aria-label="Sort outings">
+        <span class="feed-sort-label">Sort:</span>
+        <button type="button" class="feed-sort-btn ${state.sortBy !== 'distance' ? 'active' : ''}" data-action="set-feed-sort" data-sort="date" aria-pressed="${state.sortBy !== 'distance' ? 'true' : 'false'}">Soonest</button>
+        <button type="button" class="feed-sort-btn ${state.sortBy === 'distance' ? 'active' : ''}" data-action="set-feed-sort" data-sort="distance" aria-pressed="${state.sortBy === 'distance' ? 'true' : 'false'}">Nearest</button>
+      </div>
+    ` : '';
 
     const mapWrapperEl = document.getElementById('map-view-wrapper');
     const isMapCurrentlyActive = Boolean(mapWrapperEl && (mapWrapperEl.classList.contains('active') || mapWrapperEl.style.display === 'block'));
-    countBar.innerHTML = `<div class="results-count-right-group" style="display: inline-flex; align-items: center; gap: 10px; margin-left: auto;">
+    countBar.innerHTML = `<div class="results-count-right-group" style="display: inline-flex; align-items: center; gap: 10px; margin-left: auto; flex-wrap: wrap;">
+        ${sortToggleHtml}
         <div class="inline-view-switcher" role="group" aria-label="View Switcher">
           <button type="button" class="inline-view-mode-btn view-switcher-btn ${!isMapCurrentlyActive ? 'active' : ''}" data-view="cards" data-view-mode="cards" aria-pressed="${!isMapCurrentlyActive ? 'true' : 'false'}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg><span>Cards</span></button>
           <button type="button" class="inline-view-mode-btn view-switcher-btn ${isMapCurrentlyActive ? 'active' : ''}" data-view="map" data-view-mode="map" aria-pressed="${isMapCurrentlyActive ? 'true' : 'false'}"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg><span>Map</span></button>
@@ -6145,7 +6262,7 @@ function applyFiltersAndRender() {
   const isMapVisible = Boolean(mapWrapCheck && (mapWrapCheck.classList.contains('active') || mapWrapCheck.style.display === 'block'));
   if (isMapVisible && typeof updateMapMarkers === 'function') {
     window._mapMarkersDirty = false;
-    updateMapMarkers(filtered);
+    updateMapMarkers(filtered, { skipFitBounds: Boolean(state.mapBounds || state.origin) });
   } else {
     window._mapMarkersDirty = true;
   }
@@ -7250,21 +7367,56 @@ function renderEventCards(events) {
       state.hideDaily
     );
 
+    const hasSpatialFilter = Boolean(state.origin || state.mapBounds);
+    const curRadius = state.radiusKm !== null && state.radiusKm !== undefined ? Number(state.radiusKm) : null;
+    const spatialDesc = state.origin
+      ? `within ${curRadius ? `${curRadius} km of ` : ''}${escapeHtml(state.origin.label || 'your location')}`
+      : (state.mapBounds ? 'inside this map area' : '');
+    const spatialActionsHtml = hasSpatialFilter ? `
+      ${state.origin && curRadius !== null && curRadius < 25 ? `<button type="button" class="btn" data-action="set-location-radius" data-radius-km="25" style="background: rgba(13, 110, 82, 0.14); border: 1px solid rgba(13, 110, 82, 0.42); color: #0D6E52; padding: 10px 16px; border-radius: var(--radius-md); font-weight: 700; cursor: pointer;">Expand to 25 km</button>` : ''}
+      ${state.origin && curRadius !== null && curRadius < 50 ? `<button type="button" class="btn" data-action="set-location-radius" data-radius-km="50" style="background: rgba(13, 110, 82, 0.14); border: 1px solid rgba(13, 110, 82, 0.42); color: #0D6E52; padding: 10px 16px; border-radius: var(--radius-md); font-weight: 700; cursor: pointer;">Expand to 50 km</button>` : ''}
+      <button type="button" class="btn" data-action="clear-location-filter" style="background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.35); color: #B91C1C; padding: 10px 16px; border-radius: var(--radius-md); font-weight: 700; cursor: pointer;">Clear Location Filter</button>
+    ` : '';
+
     grid.innerHTML = `
       ${venueBannerHtml}
       <div class="zero-results-recovery-card" role="status" aria-live="polite" style="grid-column: 1 / -1;">
         <div class="empty-icon-wrap" style="margin-bottom: 14px;">
           <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="opacity: 0.65; color: var(--accent-primary);" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
         </div>
-        <h3 class="zero-results-title">No Outings Match Your Current Filters</h3>
+        <h3 class="zero-results-title">${hasSpatialFilter ? `No Outings Found ${spatialDesc}` : 'No Outings Match Your Current Filters'}</h3>
         <p class="zero-results-subtitle">
-          0 outings under $50 CAD matched this exact filter combination. Review your active filters below or reset to browse all verified outings.
+          0 outings under $50 CAD matched this exact filter combination. Review your active filters below or adjust your location radius.
         </p>
         ${activePillsHtml}
         <div class="zero-results-actions">
+          ${spatialActionsHtml}
           <button type="button" class="btn btn-roulette btn-reset-all-primary" id="btn-zero-results-reset" data-action="reset-all-filters">🔄 Reset All Filters</button>
           ${hasNarrowDateFilter ? `<button type="button" class="btn" id="btn-zero-results-all-dates" data-action="clear-date-filter" style="background: rgba(13, 148, 136, 0.14); border: 1px solid rgba(13, 148, 136, 0.42); color: var(--brand-primary); padding: 10px 18px; border-radius: var(--radius-md); font-weight: 700; cursor: pointer;">📅 Show All Upcoming Dates</button>` : ''}
           ${state.selectedVenue ? `<button type="button" class="btn" data-action="clear-selected-venue" style="background: rgba(56, 189, 248, 0.15); border: 1px solid rgba(56, 189, 248, 0.4); color: #38bdf8; padding: 10px 18px; border-radius: var(--radius-md); font-weight: 600; cursor: pointer;">Clear Venue Filter</button>` : ''}
+        </div>
+      </div>
+    `;
+    const anytimeBannerZero = document.getElementById('anytime-dropins-banner-container');
+    if (anytimeBannerZero) anytimeBannerZero.style.display = 'none';
+    return;
+  }
+
+  // Distance-sorted flat view when Sort: Nearest is active with a location origin
+  if (state.sortBy === 'distance' && state.origin) {
+    const anytimeBannerDist = document.getElementById('anytime-dropins-banner-container');
+    if (anytimeBannerDist) anytimeBannerDist.style.display = 'none';
+    const safeOriginLbl = escapeHtml(state.origin.label || 'Selected Location');
+    const radiusSub = state.radiusKm ? `Within ${state.radiusKm} km` : 'All Distances';
+    grid.innerHTML = `
+      ${venueBannerHtml}
+      <div class="date-group-section" style="grid-column: 1 / -1;">
+        <div class="date-group-header" style="position: sticky; top: 0; z-index: 4;">
+          <span class="date-group-title">📍 Nearest to ${safeOriginLbl}</span>
+          <span class="date-group-count">${Number(events.length)} outing${events.length === 1 ? '' : 's'} · ${radiusSub}</span>
+        </div>
+        <div class="events-grid-section">
+          ${events.map(ev => renderSingleEventCardHtml(ev, 'nearest')).join('')}
         </div>
       </div>
     `;
@@ -8218,7 +8370,10 @@ function renderSingleEventCardHtml(ev, bucketKey, options) {
   // Fast compact card path (lazy-mounts .card-expandable-details on click; memoized per event+bucket for instant search)
   if (!forceFullBody && !isSavedDrawerCardEarly && !isMapIwCardEarly && !isPersistedExpandedEarly) {
     const isSavedC = Boolean(state.savedEvents && state.savedEvents.has(ev.id));
-    const cacheKey = `${ev.id || ''}|${bucketKey || 'list'}|${ev.isSoldOut ? 1 : 0}|${state.seniorDealsOnly ? 1 : 0}|${isSavedC ? 1 : 0}`;
+    const distLabelC = (state.origin && typeof ev._distanceKm === 'number' && Number.isFinite(ev._distanceKm))
+      ? formatDistanceKm(ev._distanceKm)
+      : '';
+    const cacheKey = `${ev.id || ''}|${bucketKey || 'list'}|${ev.isSoldOut ? 1 : 0}|${state.seniorDealsOnly ? 1 : 0}|${isSavedC ? 1 : 0}|${distLabelC}`;
     if (window._compactCardHtmlCache && window._compactCardHtmlCache.has(cacheKey)) {
       return window._compactCardHtmlCache.get(cacheKey);
     }
@@ -8264,6 +8419,7 @@ function renderSingleEventCardHtml(ev, bucketKey, options) {
             <button type="button" class="row2-category-pill" data-action="filter-category" data-cat-id="${safeCatFilterIdC}" title="Click to filter by ${safeCatLabelC}">${getCategoryBadgeIconHtml(catMetaC.filterId, catMetaC.themeKey)}<span>${safeCatLabelC}</span></button>
             ${row2ContextPillHtmlC}
             <span class="mobile-card-meta-text">${escapeHtml(row2VenueMetaTextC)}</span>
+            ${distLabelC ? `<span class="card-distance-pill" title="Distance from ${escapeHtml(state.origin?.label || 'selected location')}">${escapeHtml(distLabelC)}</span>` : ''}
             <span class="mobile-card-chevron" aria-hidden="true">▾</span>
           </div>
         </div>
@@ -9085,7 +9241,20 @@ function renderSingleEventCardHtml(ev, bucketKey, options) {
 function resetAllFilters() {
   state.selectedRegions.clear();
   syncRegionStateString();
+  state.mapBounds = null;
+  state.origin = null;
+  state.radiusKm = null;
   state.sortBy = 'date';
+  if (Array.isArray(ALL_EVENTS)) {
+    ALL_EVENTS.forEach(ev => { if (ev) delete ev._distanceKm; });
+  }
+  const locInput = document.getElementById('location-origin-input');
+  if (locInput) locInput.value = '';
+  const locErr = document.getElementById('location-origin-error');
+  if (locErr) { locErr.textContent = ''; locErr.hidden = true; }
+  if (typeof window.syncLocationFilterUI === 'function') window.syncLocationFilterUI();
+  if (typeof window.clearMapOriginMarker === 'function') window.clearMapOriginMarker();
+  if (typeof window.syncMapSearchAreaPill === 'function') window.syncMapSearchAreaPill();
   state.minBudget = 0;
   state.maxBudget = 50;
   state.category = 'all';
@@ -10300,6 +10469,13 @@ function renderActiveFilterChips(filteredCount) {
   }
 
   const chips = [];
+  if (state.mapBounds) {
+    chips.push({ key: 'mapBounds', label: '🗺️ Map Area' });
+  }
+  if (state.origin) {
+    const rLbl = state.radiusKm !== null && state.radiusKm !== undefined ? ` (≤ ${state.radiusKm} km)` : ' (Any Distance)';
+    chips.push({ key: 'origin', label: `📍 ${state.origin.label || 'Location'}${rLbl}` });
+  }
   if (state.category && state.category !== 'all') {
     const cDef = (window.CATEGORIES || []).find(c => c.id === state.category) || QUICK_CATEGORY_ITEMS.find(c => c.id === state.category);
     chips.push({ key: 'category', label: cDef ? (cDef.shortLabel || cDef.label) : state.category });
@@ -10422,6 +10598,14 @@ function renderActiveFilterChips(filteredCount) {
 
 window.dismissSecondaryFilterChip = function (chipKey) {
   if (!chipKey) return;
+  if (chipKey === 'mapBounds') {
+    window.clearMapBoundsFilter();
+    return;
+  }
+  if (chipKey === 'origin') {
+    window.clearLocationFilter();
+    return;
+  }
   if (chipKey === 'category') {
     state.category = 'all';
     renderCategoryPills();
@@ -10465,6 +10649,444 @@ window.dismissSecondaryFilterChip = function (chipKey) {
   }
   applyFiltersAndRender();
 };
+
+// ==============================================================================
+// SPATIAL LOCATION CONTROLLER: MAP BOUNDS, EXPLICIT-SUBMIT GEOCODER & RADIUS
+// ==============================================================================
+
+function setLocationOriginError(msg) {
+  const errEl = document.getElementById('location-origin-error');
+  if (!errEl) return;
+  if (msg) {
+    errEl.textContent = msg;
+    errEl.hidden = false;
+  } else {
+    errEl.textContent = '';
+    errEl.hidden = true;
+  }
+}
+
+function readGeocodeCache() {
+  try {
+    const raw = localStorage.getItem(GEOCODE_CACHE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch (_) {
+    return {};
+  }
+}
+
+function writeGeocodeCache(cacheObj) {
+  try {
+    const entries = Object.entries(cacheObj || {});
+    // Keep cache bounded to 100 recent entries
+    const trimmed = entries.length > 100
+      ? Object.fromEntries(entries.sort((a, b) => (b[1]?.ts || 0) - (a[1]?.ts || 0)).slice(0, 100))
+      : cacheObj;
+    localStorage.setItem(GEOCODE_CACHE_KEY, JSON.stringify(trimmed));
+  } catch (_) { }
+}
+
+function formatShortOriginLabel(rawQuery, formattedAddress) {
+  const q = String(rawQuery || '').trim();
+  // Preserve Canadian postal codes verbatim (e.g. V6B 1A1)
+  if (/^[A-Za-z]\d[A-Za-z]\s?\d[A-Za-z]\d$/.test(q)) {
+    return q.toUpperCase().replace(/^([A-Z]\d[A-Z])\s?(\d[A-Z]\d)$/, '$1 $2');
+  }
+  const clean = String(formattedAddress || q)
+    .replace(/,\s*Canada$/i, '')
+    .replace(/,\s*BC(\s+[A-Z]\d[A-Z]\s?\d[A-Z]\d)?$/i, '')
+    .trim();
+  const parts = clean.split(',').map(s => s.trim()).filter(Boolean);
+  return parts.slice(0, 2).join(', ') || q;
+}
+
+window.syncLocationFilterUI = function () {
+  const radiusBar = document.getElementById('location-radius-bar');
+  const activeLbl = document.getElementById('location-origin-active-label');
+  const nearMeBtn = document.getElementById('location-near-me-btn');
+  const hasOrigin = Boolean(state.origin);
+
+  if (radiusBar) {
+    radiusBar.hidden = !hasOrigin;
+    if (hasOrigin) {
+      radiusBar.querySelectorAll('.radius-pill[data-radius-km]').forEach(btn => {
+        const val = btn.getAttribute('data-radius-km');
+        const isAct = val === 'any'
+          ? state.radiusKm === null
+          : (state.radiusKm !== null && Number(val) === Number(state.radiusKm));
+        btn.classList.toggle('active', isAct);
+        btn.setAttribute('aria-pressed', isAct ? 'true' : 'false');
+      });
+    }
+  }
+  if (activeLbl) {
+    if (hasOrigin) {
+      activeLbl.textContent = state.origin.label || 'Location';
+      activeLbl.hidden = false;
+    } else {
+      activeLbl.textContent = '';
+      activeLbl.hidden = true;
+    }
+  }
+  if (nearMeBtn) {
+    const isMyLoc = Boolean(state.origin && state.origin.label === 'My Location');
+    nearMeBtn.classList.toggle('active', isMyLoc);
+  }
+};
+
+window.applyMapBoundsFilter = function (boundsObj) {
+  if (!boundsObj || !Number.isFinite(boundsObj.north) || !Number.isFinite(boundsObj.south)) return;
+  state.mapBounds = {
+    north: Number(boundsObj.north),
+    south: Number(boundsObj.south),
+    east: Number(boundsObj.east),
+    west: Number(boundsObj.west)
+  };
+  // Override selectedCity to 'All' and clear radiusKm so panning outside a municipal border never causes false 0-result conflicts
+  state.selectedRegions.clear();
+  syncRegionStateString();
+  state.radiusKm = null;
+  state.origin = null;
+  state.sortBy = 'date';
+  if (typeof window.clearMapOriginMarker === 'function') window.clearMapOriginMarker();
+  renderRegionPills();
+  window.syncLocationFilterUI();
+  if (typeof window.syncMapSearchAreaPill === 'function') window.syncMapSearchAreaPill({ justApplied: true });
+  applyFiltersAndRender();
+};
+
+window.clearMapBoundsFilter = function () {
+  state.mapBounds = null;
+  if (typeof window.syncMapSearchAreaPill === 'function') window.syncMapSearchAreaPill();
+  applyFiltersAndRender();
+};
+
+window.setLocationOrigin = function (originObj, radiusKm = 10, opts = {}) {
+  if (!originObj || !Number.isFinite(originObj.lat) || !Number.isFinite(originObj.lng)) return;
+  state.origin = {
+    lat: Number(originObj.lat),
+    lng: Number(originObj.lng),
+    label: String(originObj.label || 'Selected Location').trim()
+  };
+  state.radiusKm = radiusKm === null ? null : Number(radiusKm);
+  state.mapBounds = null;
+  state.selectedRegions.clear();
+  syncRegionStateString();
+  setLocationOriginError('');
+  renderRegionPills();
+  window.syncLocationFilterUI();
+  if (typeof window.syncMapSearchAreaPill === 'function') window.syncMapSearchAreaPill();
+  applyFiltersAndRender();
+  if (typeof window.setMapOriginAndFitRadius === 'function') {
+    window.setMapOriginAndFitRadius(state.origin, state.radiusKm, opts);
+  }
+};
+
+window.setLocationRadius = function (radiusVal) {
+  if (!state.origin) return;
+  state.radiusKm = (radiusVal === 'any' || radiusVal === null || radiusVal === undefined) ? null : Number(radiusVal);
+  window.syncLocationFilterUI();
+  applyFiltersAndRender();
+  if (typeof window.setMapOriginAndFitRadius === 'function') {
+    window.setMapOriginAndFitRadius(state.origin, state.radiusKm);
+  }
+};
+
+window.clearLocationFilter = function () {
+  state.origin = null;
+  state.radiusKm = null;
+  state.mapBounds = null;
+  state.sortBy = 'date';
+  if (Array.isArray(ALL_EVENTS)) {
+    ALL_EVENTS.forEach(ev => { if (ev) delete ev._distanceKm; });
+  }
+  const locInput = document.getElementById('location-origin-input');
+  if (locInput) locInput.value = '';
+  setLocationOriginError('');
+  window.syncLocationFilterUI();
+  if (typeof window.clearMapOriginMarker === 'function') window.clearMapOriginMarker();
+  if (typeof window.syncMapSearchAreaPill === 'function') window.syncMapSearchAreaPill();
+  applyFiltersAndRender();
+};
+
+let _lazyGeocoder = null;
+window.geocodeLocationQuery = async function (rawInput) {
+  const query = String(rawInput || '').trim();
+  if (!query) {
+    setLocationOriginError('Enter a street address, postal code (e.g. V6B 1A1), or landmark.');
+    return null;
+  }
+  setLocationOriginError('');
+  const normKey = query.toLowerCase().replace(/\s+/g, ' ');
+
+  // 1. Check 14-day localStorage cache first (0 Google API calls on cache hit)
+  const cache = readGeocodeCache();
+  const cached = cache[normKey];
+  if (cached && Number.isFinite(cached.lat) && Number.isFinite(cached.lng) && (Date.now() - (cached.ts || 0)) < GEOCODE_CACHE_TTL_MS) {
+    window.setLocationOrigin({ lat: cached.lat, lng: cached.lng, label: cached.label }, state.radiusKm !== null ? state.radiusKm : 10);
+    return cached;
+  }
+
+  const submitBtn = document.getElementById('location-origin-submit');
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = '…';
+  }
+  try {
+    if (!(window.google && window.google.maps && window.google.maps.Geocoder)) {
+      if (typeof window.loadGoogleMapsScript === 'function') {
+        await window.loadGoogleMapsScript();
+      }
+    }
+    if (!(window.google && window.google.maps && window.google.maps.Geocoder)) {
+      setLocationOriginError('Google Maps Geocoder is unavailable right now. Try selecting a city below.');
+      return null;
+    }
+    if (!_lazyGeocoder) {
+      _lazyGeocoder = new window.google.maps.Geocoder();
+    }
+
+    const geocodeRes = await new Promise((resolve) => {
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (!settled) {
+          settled = true;
+          resolve({ results: null, status: 'TIMEOUT' });
+        }
+      }, 10000);
+      try {
+        _lazyGeocoder.geocode(
+          {
+            address: query,
+            componentRestrictions: { country: 'CA' },
+            bounds: { north: 50.45, south: 48.95, east: -121.65, west: -123.50 }
+          },
+          (results, status) => {
+            if (!settled) {
+              settled = true;
+              clearTimeout(timer);
+              resolve({ results, status });
+            }
+          }
+        );
+      } catch (gErr) {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          resolve({ results: null, status: 'ERROR' });
+        }
+      }
+    });
+
+    let lat = NaN;
+    let lng = NaN;
+    let formattedAddress = query;
+
+    if (geocodeRes.status === 'OK' && Array.isArray(geocodeRes.results) && geocodeRes.results.length > 0) {
+      const top = geocodeRes.results[0];
+      lat = top.geometry && top.geometry.location ? top.geometry.location.lat() : NaN;
+      lng = top.geometry && top.geometry.location ? top.geometry.location.lng() : NaN;
+      formattedAddress = top.formatted_address || query;
+    } else if (geocodeRes.status !== 'ZERO_RESULTS') {
+      // Resilient fallback (e.g. if Google Geocoding API isn't enabled on the Maps key yet):
+      // Query OpenStreetMap Nominatim bounded to Southwest BC with identical BC coverage validation.
+      try {
+        const isCaPostal = /^[A-Za-z]\d[A-Za-z](\s?\d[A-Za-z]\d)?$/.test(query);
+        // Offline Southwest BC FSA centroid fallback when Google Geocoding API is not yet enabled on the Maps key
+        const SW_BC_FSA_CENTROIDS = {
+          V5A:[49.277,-122.917,'Burnaby'],V5B:[49.274,-122.968,'Burnaby'],V5C:[49.278,-123.005,'Burnaby'],
+          V5E:[49.218,-122.948,'Burnaby'],V5G:[49.245,-122.999,'Burnaby'],V5H:[49.227,-122.999,'Metrotown, Burnaby'],
+          V5J:[49.208,-122.987,'Burnaby'],V5K:[49.281,-123.043,'Hastings-Sunrise, Vancouver'],V5L:[49.281,-123.069,'Grandview, Vancouver'],
+          V5M:[49.259,-123.043,'Renfrew, Vancouver'],V5N:[49.254,-123.069,'Commercial Dr, Vancouver'],V5P:[49.222,-123.065,'South Vancouver'],
+          V5R:[49.240,-123.043,'Joyce-Collingwood, Vancouver'],V5S:[49.219,-123.038,'Killarney, Vancouver'],V5T:[49.262,-123.097,'Mount Pleasant, Vancouver'],
+          V5V:[49.248,-123.092,'Fraser St, Vancouver'],V5W:[49.226,-123.092,'Sunset, Vancouver'],V5X:[49.219,-123.110,'Marine Dr, Vancouver'],
+          V5Y:[49.256,-123.115,'Cambie, Vancouver'],V5Z:[49.248,-123.124,'Oakridge, Vancouver'],
+          V6A:[49.280,-123.098,'Chinatown / Strathcona'],V6B:[49.280,-123.112,'Downtown Vancouver'],V6C:[49.287,-123.116,'Coal Harbour'],
+          V6E:[49.286,-123.129,'West End, Vancouver'],V6G:[49.291,-123.137,'West End / Stanley Park'],V6H:[49.264,-123.137,'Fairview / Granville Island'],
+          V6J:[49.266,-123.149,'Kitsilano / South Granville'],V6K:[49.268,-123.168,'Kitsilano'],V6L:[49.249,-123.168,'Arbutus Ridge'],
+          V6M:[49.233,-123.155,'Kerrisdale'],V6N:[49.229,-123.189,'Dunbar-Southlands'],V6P:[49.215,-123.141,'Marpole'],
+          V6R:[49.269,-123.204,'Point Grey'],V6S:[49.251,-123.189,'Dunbar'],V6T:[49.260,-123.246,'UBC'],
+          V6V:[49.176,-123.076,'East Richmond'],V6W:[49.162,-123.081,'South Richmond'],V6X:[49.186,-123.128,'North Richmond'],
+          V6Y:[49.163,-123.137,'Richmond Centre'],V7A:[49.139,-123.137,'South Richmond'],V7B:[49.194,-123.176,'YVR / Sea Island'],
+          V7C:[49.156,-123.177,'West Richmond'],V7E:[49.132,-123.175,'Steveston, Richmond'],
+          V7G:[49.318,-122.956,'Deep Cove, North Van'],V7H:[49.317,-123.008,'North Vancouver'],V7J:[49.327,-123.041,'Lynn Valley, North Van'],
+          V7K:[49.342,-123.040,'North Vancouver'],V7L:[49.317,-123.072,'Lonsdale, North Van'],V7M:[49.321,-123.083,'Lower Lonsdale, North Van'],
+          V7N:[49.344,-123.074,'North Vancouver'],V7P:[49.322,-123.116,'North Vancouver'],V7R:[49.354,-123.105,'Edgemont, North Van'],
+          V7S:[49.347,-123.163,'West Vancouver'],V7T:[49.330,-123.149,'Park Royal, West Van'],V7V:[49.333,-123.188,'Ambleside, West Van'],
+          V7W:[49.356,-123.260,'Horseshoe Bay, West Van'],
+          V3B:[49.281,-122.793,'Coquitlam / Port Coquitlam'],V3C:[49.264,-122.781,'Port Coquitlam'],V3E:[49.299,-122.785,'Coquitlam'],
+          V3H:[49.284,-122.849,'Port Moody'],V3J:[49.254,-122.878,'Coquitlam'],V3K:[49.241,-122.859,'Coquitlam'],
+          V3L:[49.211,-122.905,'New Westminster'],V3M:[49.203,-122.928,'New Westminster'],
+          V3N:[49.222,-122.942,'Burnaby / Edmonds'],V3R:[49.190,-122.816,'Guildford, Surrey'],V3S:[49.134,-122.780,'Cloverdale, Surrey'],
+          V3T:[49.188,-122.848,'Surrey Central'],V3V:[49.185,-122.872,'Whalley, Surrey'],V3W:[49.146,-122.846,'Newton, Surrey'],
+          V3X:[49.122,-122.864,'Panorama, Surrey'],V3Y:[49.225,-122.690,'Pitt Meadows'],V3Z:[49.048,-122.790,'South Surrey'],
+          V4A:[49.035,-122.815,'South Surrey / White Rock'],V4B:[49.025,-122.803,'White Rock'],
+          V4C:[49.152,-122.900,'North Delta'],V4E:[49.136,-122.903,'Delta'],V4G:[49.137,-123.025,'Delta'],
+          V4K:[49.088,-123.058,'Ladner, Delta'],V4L:[49.019,-123.077,'Tsawwassen, Delta'],V4M:[49.026,-123.071,'Tsawwassen, Delta'],
+          V4N:[49.170,-122.779,'Fleetwood, Surrey'],V4P:[49.040,-122.836,'South Surrey'],
+          V2X:[49.219,-122.598,'Maple Ridge'],V2W:[49.215,-122.548,'Maple Ridge'],V4R:[49.226,-122.633,'Maple Ridge'],
+          V1M:[49.163,-122.648,'Walnut Grove, Langley'],V2Y:[49.138,-122.662,'Willoughby, Langley'],V2Z:[49.076,-122.652,'Langley'],
+          V3A:[49.104,-122.660,'Langley City'],V4W:[49.060,-122.473,'Aldergrove'],
+          V2S:[49.051,-122.304,'Abbotsford'],V2T:[49.049,-122.341,'Abbotsford'],V3G:[49.059,-122.251,'Abbotsford'],
+          V2P:[49.158,-121.951,'Chilliwack'],V2R:[49.135,-121.976,'Chilliwack'],V2V:[49.134,-122.311,'Mission'],
+          V8B:[49.701,-123.155,'Squamish'],V8E:[50.116,-122.957,'Whistler'],V0N:[50.319,-122.805,'Pemberton / Sea-to-Sky']
+        };
+        if (isCaPostal) {
+          const fsa = query.toUpperCase().slice(0, 3);
+          if (SW_BC_FSA_CENTROIDS[fsa]) {
+            lat = SW_BC_FSA_CENTROIDS[fsa][0];
+            lng = SW_BC_FSA_CENTROIDS[fsa][1];
+            formattedAddress = SW_BC_FSA_CENTROIDS[fsa][2];
+          }
+        } else {
+          const nomQuery = /bc|british columbia|canada/i.test(query) ? query : `${query}, BC, Canada`;
+          const nomUrl = `https://nominatim.openstreetmap.org/search?format=json&countrycodes=ca&limit=1&q=${encodeURIComponent(nomQuery)}`;
+          const nomRes = await fetch(nomUrl, { headers: { Accept: 'application/json' } });
+          if (nomRes.ok) {
+            const nomList = await nomRes.json();
+            if (Array.isArray(nomList) && nomList.length > 0) {
+              lat = Number(nomList[0].lat);
+              lng = Number(nomList[0].lon);
+              formattedAddress = nomList[0].display_name || query;
+            }
+          }
+        }
+      } catch (_) { }
+    }
+
+    const inBcBounds =
+      Number.isFinite(lat) &&
+      Number.isFinite(lng) &&
+      lat >= BC_COVERAGE_BOUNDS.minLat &&
+      lat <= BC_COVERAGE_BOUNDS.maxLat &&
+      lng >= BC_COVERAGE_BOUNDS.minLng &&
+      lng <= BC_COVERAGE_BOUNDS.maxLng;
+
+    if (!inBcBounds) {
+      setLocationOriginError("Couldn't find that address in Metro Vancouver / Fraser Valley / Sea-to-Sky");
+      return null;
+    }
+
+    const shortLabel = formatShortOriginLabel(query, formattedAddress);
+    const entry = { lat, lng, label: shortLabel, ts: Date.now() };
+    cache[normKey] = entry;
+    writeGeocodeCache(cache);
+    window.setLocationOrigin(entry, state.radiusKm !== null ? state.radiusKm : 10);
+    return entry;
+  } catch (err) {
+    console.warn('[Van50 Geocode] Error:', err);
+    setLocationOriginError("Couldn't find that address in Metro Vancouver / Fraser Valley / Sea-to-Sky");
+    return null;
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Go';
+    }
+  }
+};
+
+window.requestNearMeLocation = function () {
+  setLocationOriginError('');
+  if (!navigator.geolocation) {
+    setLocationOriginError('Location is unavailable in this browser — enter a postal code or address above.');
+    return;
+  }
+  const nearBtn = document.getElementById('location-near-me-btn');
+  if (nearBtn) nearBtn.disabled = true;
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      if (nearBtn) nearBtn.disabled = false;
+      const lat = pos && pos.coords ? pos.coords.latitude : NaN;
+      const lng = pos && pos.coords ? pos.coords.longitude : NaN;
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+        setLocationOriginError('Could not read your location — enter a postal code or address above.');
+        return;
+      }
+      window.setLocationOrigin({ lat, lng, label: 'My Location' }, 10);
+    },
+    () => {
+      if (nearBtn) nearBtn.disabled = false;
+      setLocationOriginError('Location permission denied — enter a postal code or address above to filter by distance.');
+    },
+    { enableHighAccuracy: false, timeout: 8000, maximumAge: 300000 }
+  );
+};
+
+function initSpatialLocationControls() {
+  const form = document.getElementById('location-origin-form');
+  const input = document.getElementById('location-origin-input');
+  const nearBtn = document.getElementById('location-near-me-btn');
+  const dropPinBtn = document.getElementById('location-drop-pin-btn');
+  const radiusBar = document.getElementById('location-radius-bar');
+  const clearBtn = document.getElementById('location-origin-clear-btn');
+
+  if (form && !form._van50SpatialBound) {
+    form._van50SpatialBound = true;
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      window.geocodeLocationQuery(input ? input.value : '');
+    });
+  }
+  if (nearBtn && !nearBtn._van50SpatialBound) {
+    nearBtn._van50SpatialBound = true;
+    nearBtn.addEventListener('click', () => {
+      if (typeof window.togglePinDropMode === 'function') window.togglePinDropMode(false);
+      window.requestNearMeLocation();
+    });
+  }
+  if (dropPinBtn && !dropPinBtn._van50SpatialBound) {
+    dropPinBtn._van50SpatialBound = true;
+    dropPinBtn.addEventListener('click', () => {
+      if (typeof window.togglePinDropMode === 'function') {
+        window.togglePinDropMode();
+      }
+    });
+  }
+  if (radiusBar && !radiusBar._van50SpatialBound) {
+    radiusBar._van50SpatialBound = true;
+    radiusBar.addEventListener('click', (e) => {
+      const btn = e.target.closest('.radius-pill[data-radius-km]');
+      if (!btn) return;
+      window.setLocationRadius(btn.getAttribute('data-radius-km'));
+    });
+  }
+  if (clearBtn && !clearBtn._van50SpatialBound) {
+    clearBtn._van50SpatialBound = true;
+    clearBtn.addEventListener('click', () => {
+      window.clearLocationFilter();
+    });
+  }
+
+  // Global delegated actions for Sort toggle & empty-state spatial buttons
+  if (!document._van50SpatialDelegated) {
+    document._van50SpatialDelegated = true;
+    document.addEventListener('click', (e) => {
+      const sortBtn = e.target.closest('[data-action="set-feed-sort"]');
+      if (sortBtn) {
+        const nextSort = sortBtn.getAttribute('data-sort') === 'distance' ? 'distance' : 'date';
+        state.sortBy = nextSort;
+        applyFiltersAndRender();
+        return;
+      }
+      const expandBtn = e.target.closest('[data-action="set-location-radius"]');
+      if (expandBtn) {
+        window.setLocationRadius(expandBtn.getAttribute('data-radius-km'));
+        return;
+      }
+      const clearLocBtn = e.target.closest('[data-action="clear-location-filter"]');
+      if (clearLocBtn) {
+        window.clearLocationFilter();
+      }
+    });
+  }
+}
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initSpatialLocationControls);
+} else {
+  initSpatialLocationControls();
+}
 
 window.hydrateLazyEventCardBody = function (cardEl, eventId) {
   if (!cardEl) return;

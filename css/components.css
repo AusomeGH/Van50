@@ -12067,7 +12067,7 @@ section[aria-label="Events List"] .mobile-card-price-pill.is-senior-price,
 .btn-desktop-map-toggle,
 .nav-btn-label-desktop,
 .desktop-rail-reset-strip,
-.rail-city-section,
+.rail-city-pills,
 .rail-date-picker-toggle,
 .desktop-map-overlay-pill {
   display: none;
@@ -12696,6 +12696,46 @@ section[aria-label="Events List"] .mobile-card-price-pill.is-senior-price,
     right: 12px !important;
   }
 
+  /* Position Map Legend cleanly below the Near Me pill on desktop & make collapsed toggle prominent */
+  .command-center-shell.is-split-map .map-legend {
+    top: 56px !important;
+    left: 12px !important;
+    z-index: 11 !important;
+    max-height: calc(100% - 124px) !important;
+    padding: 7px 12px !important;
+    border-radius: 12px !important;
+    border: 1.5px solid rgba(13, 110, 82, 0.28) !important;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.16) !important;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+
+  .command-center-shell.is-split-map .map-legend:hover {
+    border-color: #0D6E52 !important;
+    box-shadow: 0 6px 18px rgba(13, 110, 82, 0.2) !important;
+  }
+
+  .command-center-shell.is-split-map .map-legend-toggle {
+    min-height: 30px !important;
+    padding: 3px 4px !important;
+    font-size: 0.84rem !important;
+    font-weight: 800 !important;
+    gap: 8px !important;
+    width: 100% !important;
+    justify-content: space-between !important;
+    color: #0F172A !important;
+  }
+
+  .command-center-shell.is-split-map .map-legend-dot-cluster i {
+    width: 8px !important;
+    height: 8px !important;
+  }
+
+  .command-center-shell.is-split-map .map-legend-chevron {
+    font-size: 0.82rem !important;
+    opacity: 0.9 !important;
+    color: #0D6E52 !important;
+  }
+
   /* 7. Saved Events Drawer: Right-Side 400px Slide-Over on >= 1024px */
   #itinerary-drawer.itinerary-drawer {
     width: 400px !important;
@@ -12780,4 +12820,328 @@ section[aria-label="Events List"] .mobile-card-price-pill.is-senior-price,
   .command-center-shell.is-rail-open #mobile-sheet-backdrop:not(.is-for-itinerary) {
     display: none !important;
   }
+}
+
+/* ==============================================================================
+   SPATIAL FILTERING: ADDRESS/POSTAL GEOCODER, RADIUS PILLS & SEARCH MAP AREA
+   ============================================================================== */
+.location-search-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.location-search-row {
+  display: flex;
+  align-items: stretch;
+  gap: 5px;
+  width: 100%;
+}
+
+.location-origin-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 32px;
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid rgba(15, 23, 42, 0.18);
+  background: var(--bg-surface, #FFFFFF);
+  color: var(--text-main, #0F172A);
+  font-family: var(--font-body);
+  font-size: 0.78rem;
+  font-weight: 500;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.location-origin-input:focus {
+  border-color: #0D6E52;
+  box-shadow: 0 0 0 2px rgba(13, 110, 82, 0.16);
+}
+
+.location-go-btn {
+  flex: 0 0 auto;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 8px;
+  border: 1px solid #0D6E52;
+  background: #0D6E52;
+  color: #FFFFFF;
+  font-family: var(--font-body);
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, opacity 0.15s ease;
+}
+
+.location-go-btn:hover {
+  background: #0A5842;
+}
+
+.location-go-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.location-quick-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.location-near-me-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 27px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(13, 110, 82, 0.35);
+  background: rgba(13, 110, 82, 0.08);
+  color: #0D6E52;
+  font-family: var(--font-body);
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.location-near-me-btn:hover,
+.location-near-me-btn.active {
+  background: #0D6E52;
+  border-color: #0D6E52;
+  color: #FFFFFF;
+}
+
+.location-origin-active-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #0D6E52;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 140px;
+}
+
+.location-origin-error {
+  font-size: 0.73rem;
+  font-weight: 600;
+  color: #B91C1C;
+  background: rgba(239, 68, 68, 0.09);
+  border: 1px solid rgba(239, 68, 68, 0.28);
+  border-radius: 7px;
+  padding: 5px 8px;
+  line-height: 1.3;
+}
+
+.location-radius-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.location-radius-bar[hidden] {
+  display: none !important;
+}
+
+.radius-pill {
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.16);
+  background: var(--bg-surface, #FFFFFF);
+  color: var(--text-main, #0F172A);
+  font-family: var(--font-body);
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.radius-pill:hover {
+  border-color: #0D6E52;
+  color: #0D6E52;
+}
+
+.radius-pill.active {
+  background: #0D6E52;
+  border-color: #0D6E52;
+  color: #FFFFFF;
+}
+
+.radius-pill-clear {
+  border-color: rgba(185, 28, 28, 0.28);
+  color: #B91C1C;
+  background: rgba(239, 68, 68, 0.06);
+}
+
+.radius-pill-clear:hover {
+  background: #B91C1C;
+  border-color: #B91C1C;
+  color: #FFFFFF;
+}
+
+/* Floating Top-Center "Search this area" Pill on Map Canvas */
+.map-search-area-btn {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(15, 23, 42, 0.16);
+  background: rgba(255, 255, 255, 0.98);
+  color: #0F172A;
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  font-weight: 800;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.2);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.16s ease;
+}
+
+.map-search-area-btn[hidden] {
+  display: none !important;
+}
+
+.map-search-area-btn:hover {
+  background: #FFFFFF;
+  border-color: #0D6E52;
+  color: #0D6E52;
+  transform: translateX(-50%) translateY(-1px);
+  box-shadow: 0 6px 20px rgba(13, 110, 82, 0.22);
+}
+
+.map-search-area-btn.is-active {
+  background: #0D6E52;
+  border-color: #065F46;
+  color: #FFFFFF;
+  box-shadow: 0 4px 16px rgba(13, 110, 82, 0.34);
+}
+
+.map-search-area-btn.is-active:hover {
+  background: #0A5842;
+  color: #FFFFFF;
+}
+
+/* Floating Pin-Drop Mode Banner Pill */
+.map-drop-pin-banner {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 16;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1.5px solid #C2410C;
+  background: linear-gradient(135deg, #EA580C 0%, #F97316 100%);
+  color: #FFFFFF;
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  font-weight: 800;
+  box-shadow: 0 4px 16px rgba(234, 88, 12, 0.34);
+  cursor: pointer;
+  white-space: nowrap;
+  max-width: calc(100% - 24px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.map-drop-pin-banner[hidden] {
+  display: none !important;
+}
+
+.location-drop-pin-btn.is-pin-drop-active {
+  background: #EA580C !important;
+  border-color: #C2410C !important;
+  color: #FFFFFF !important;
+}
+
+/* Feed Header Sort Toggle: Soonest | Nearest */
+.feed-sort-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid rgba(13, 110, 82, 0.28);
+  background: rgba(13, 110, 82, 0.06);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+.feed-sort-label {
+  padding: 0 6px 0 8px;
+  color: #475569;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.feed-sort-btn {
+  border: none;
+  background: transparent;
+  color: #334155;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-family: var(--font-body);
+  font-size: 0.73rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.feed-sort-btn.active {
+  background: #0D6E52;
+  color: #FFFFFF;
+}
+
+/* Event Card Distance Tag */
+.card-distance-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(13, 110, 82, 0.12);
+  border: 1px solid rgba(13, 110, 82, 0.28);
+  color: #0D6E52;
+  font-size: 0.71rem;
+  font-weight: 800;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+[data-theme="dark"] .location-origin-input,
+[data-theme="dark"] .radius-pill {
+  background: #1E293B;
+  border-color: rgba(255, 255, 255, 0.16);
+  color: #F8FAFC;
+}
+
+[data-theme="dark"] .map-search-area-btn {
+  background: rgba(15, 23, 42, 0.96);
+  color: #F8FAFC;
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+[data-theme="dark"] .map-search-area-btn.is-active {
+  background: #0D6E52;
+  color: #FFFFFF;
+}
+
+[data-theme="dark"] .card-distance-pill {
+  background: rgba(16, 185, 129, 0.18);
+  color: #6EE7B7;
+  border-color: rgba(16, 185, 129, 0.35);
 }

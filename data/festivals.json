@@ -2452,8 +2452,8 @@
     "name": "Port Coquitlam Parade of Lights",
     "festival_name": "Port Coquitlam Parade of Lights",
     "aliases": [],
-    "status": "pending_curator_approval",
-    "approvalStatus": "pending",
+    "status": "merged_into_holiday",
+    "approvalStatus": "merged_into_holiday",
     "discovered_from_event_id": "port-coquitlam-commu-port-coquitlam-parade-of-light-2026-12-05",
     "venue_name": "Samz Pub Port Coquitlam",
     "location": "2342 Elgin Ave, Port Coquitlam, BC V3C 2B5",
@@ -2462,7 +2462,8 @@
     "category": "festivals",
     "website_url": "https://www.samz.ca/",
     "description": "Experience vibrant holiday cheer in downtown Port Coquitlam with the first festive light parade of its kind across the Tri-Cities. Community members gather along the route to watch an illuminated procession celebrate the winter season.",
-    "price": 0
+    "price": 0,
+    "merged_into_holiday": "christmas"
   },
   {
     "id": "bright-walk-in-white-rock",
@@ -2470,8 +2471,8 @@
     "name": "Bright Walk in White Rock",
     "festival_name": "Bright Walk in White Rock",
     "aliases": [],
-    "status": "pending_curator_approval",
-    "approvalStatus": "pending",
+    "status": "merged_into_holiday",
+    "approvalStatus": "merged_into_holiday",
     "discovered_from_event_id": "memorial-park-bright-walk-in-white-rock-2026-11-28",
     "venue_name": "Memorial Park",
     "location": "15300 Marine Dr, White Rock, BC V4B 1C8",
@@ -2480,6 +2481,7 @@
     "category": "Arts & Culture",
     "website_url": "https://explorewhiterock.com/events-calendar/",
     "description": "&lt;p&gt;The City of White Rock presents an evening of free, festive, family fun. Enjoy live entertainment on stage, photos with Santa, story time with a grinchy character, Festive Holiday Market in the White Rock Museum, &hellip;&lt;/p&gt;\\n",
-    "price": 0
+    "price": 0,
+    "merged_into_holiday": "christmas"
   }
 ]
